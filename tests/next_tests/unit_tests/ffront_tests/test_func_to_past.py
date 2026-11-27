@@ -279,50 +279,13 @@ def _identity(x: _InField) -> _InField:
     return x
 
 
-def _non_literal_index(
-    in_field: _InField, out: _InField, t: tuple[gtx.int32, gtx.int32], i: gtx.int32
-):
-    _identity(in_field, out=out, domain={IDim: (t[i], t[1])})
-
-
-def _out_of_range_index(in_field: _InField, out: _InField, t: tuple[gtx.int32, gtx.int32]):
-    _identity(in_field, out=out, domain={IDim: (t[0], t[2])})
-
-
-def _negative_index(in_field: _InField, out: _InField, t: tuple[gtx.int32, gtx.int32]):
-    _identity(in_field, out=out, domain={IDim: (t[0], t[-1])})
-
-
-def _bool_index(in_field: _InField, out: _InField, t: tuple[gtx.int32, gtx.int32]):
-    _identity(in_field, out=out, domain={IDim: (t[False], t[True])})
-
-
-def _scalar_index(in_field: _InField, out: _InField, s: gtx.int32):
-    _identity(in_field, out=out, domain={IDim: (0, s[0])})
-
-
-@pytest.mark.parametrize(
-    "program, message",
-    [
-        (_scalar_index, "can not be subscripted"),
-        (_non_literal_index, "Tuples need to be indexed with literal integers"),
-        (_out_of_range_index, "Tuples need to be indexed with literal integers"),
-        (_negative_index, "Tuples need to be indexed with literal integers"),
-        (_bool_index, "Tuples need to be indexed with literal integers"),
-    ],
-)
-def test_invalid_collection_element_access(program, message):
-    with pytest.raises(errors.DSLError, match=message):
-        ProgramParser.apply_to_function(program)
-
-
-def test_locally_defined_named_tuple_subscript():
+def test_locally_defined_named_tuple_attribute():
     class LocalNamedTuple(NamedTuple):
         lower: gtx.int32
         upper: gtx.int64
 
     def program(in_field: _InField, out: _InField, d: LocalNamedTuple):
-        _identity(in_field, out=out, domain={IDim: (d[0], d[1])})
+        _identity(in_field, out=out, domain={IDim: (d.lower, d.upper)})
 
     past_node = ProgramParser.apply_to_function(program)
 

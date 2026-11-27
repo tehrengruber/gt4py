@@ -12,6 +12,7 @@ from gt4py.next import errors
 from gt4py.next.ffront import (
     dialect_ast_enums,
     program_ast as past,
+    type_info as ffront_type_info,
     type_specifications as ts_ffront,
 )
 from gt4py.next.type_system import type_info, type_specifications as ts
@@ -30,6 +31,22 @@ def _ensure_no_sliced_field(entry: past.Expr) -> None:
     elif isinstance(entry, past.TupleExpr):
         for param in entry.elts:
             _ensure_no_sliced_field(param)
+
+
+def _index_repr(index: past.Expr) -> str:
+    """Render a subscript index as written by the user (for error messages)."""
+    match index:
+        case past.Constant(value=value):
+            return repr(value)
+        case past.Name(id=name):
+            return name
+        case past.Slice(lower=lower, upper=upper, step=step):
+            parts = [_index_repr(part) if part is not None else "" for part in (lower, upper)]
+            if step is not None:
+                parts.append(_index_repr(step))
+            return ":".join(parts)
+        case _:
+            return type(index).__name__
 
 
 def _is_integral_scalar(expr: past.Expr) -> bool:
@@ -144,20 +161,15 @@ class ProgramTypeDeduction(traits.VisitorWithSymbolTableTrait, NodeTranslator):
         value = self.visit(node.value, **kwargs)
         slice_ = self.visit(node.slice_, **kwargs)
         new_type = value.type
-        if isinstance(value.type, (ts.TupleType, ts.NamedCollectionType)):
-            index = slice_.value if isinstance(slice_, past.Constant) else None
-            # `type(...) is int` rejects `bool`
-            if type(index) is not int or not 0 <= index < len(value.type.types):
-                raise errors.DSLError(
-                    node.location,
-                    f"Tuples need to be indexed with literal integers in "
-                    f"[0, {len(value.type.types)}), got '{node.slice_}'.",
-                )
-            new_type = value.type.types[index]
-        elif not isinstance(value.type, ts.FieldType):
-            raise errors.DSLError(
-                node.location, f"Values of type '{value.type}' can not be subscripted."
+        if isinstance(value.type, ts.TupleType):
+            new_type = ffront_type_info.tuple_element_type(
+                value.type,
+                slice_.value if isinstance(slice_, past.Constant) else None,
+                location=node.location,
+                index_repr=_index_repr(slice_),
             )
+        elif not isinstance(value.type, ts.FieldType):
+            raise ffront_type_info.not_subscriptable_error(value.type, location=node.location)
         return past.Subscript(value=value, slice_=slice_, type=new_type, location=node.location)
 
     def visit_Attribute(self, node: past.Attribute, **kwargs: Any) -> past.Attribute:
@@ -166,7 +178,7 @@ class ProgramTypeDeduction(traits.VisitorWithSymbolTableTrait, NodeTranslator):
             value=new_value,
             attr=node.attr,
             location=node.location,
-            type=getattr(new_value.type, node.attr),
+            type=ffront_type_info.attribute_type(new_value.type, node.attr, location=node.location),
         )
 
     def visit_Dict(self, node: past.Dict, **kwargs: Any) -> past.Dict:

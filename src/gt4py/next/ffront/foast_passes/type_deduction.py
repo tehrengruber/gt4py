@@ -18,6 +18,7 @@ from gt4py.next.ffront import (
     dialect_ast_enums,
     experimental,
     fbuiltins,
+    type_info as ffront_type_info,
     type_specifications as ts_ffront,
 )
 from gt4py.next.ffront.ast_passes import single_static_assign as ssa
@@ -438,7 +439,7 @@ class FieldOperatorTypeDeduction(traits.VisitorWithSymbolTableTrait, NodeTransla
             value=new_value,
             attr=node.attr,
             location=node.location,
-            type=getattr(new_value.type, node.attr),
+            type=ffront_type_info.attribute_type(new_value.type, node.attr, location=node.location),
         )
 
     def visit_Subscript(self, node: foast.Subscript, **kwargs: Any) -> foast.Subscript:
@@ -447,15 +448,14 @@ class FieldOperatorTypeDeduction(traits.VisitorWithSymbolTableTrait, NodeTransla
         new_type: Optional[ts.TypeSpec] = None
 
         match new_value.type:
-            case ts.TupleType(types=types):
+            case ts.TupleType():
                 try:
                     index = foast_utils.expr_to_index(node.index)
-                except ValueError as ex:
-                    raise errors.DSLError(
-                        node.location,
-                        f"Tuples need to be indexed with literal integers, got '{node.index}'.",
-                    ) from ex
-                new_type = types[index]
+                except ValueError:
+                    index = None
+                new_type = ffront_type_info.tuple_element_type(
+                    new_value.type, index, location=node.location, index_repr=str(node.index)
+                )
             case ts.OffsetType(source=source, target=(target1, target2), tag=tag):
                 if not target2.kind == DimensionKind.LOCAL:
                     raise errors.DSLError(
@@ -487,13 +487,19 @@ class FieldOperatorTypeDeduction(traits.VisitorWithSymbolTableTrait, NodeTransla
                 new_type = new_value.type
             case ts.FieldType(dims=dims, dtype=dtype):
                 # e.g. `field[LocalDim(42)]`
+                if not isinstance(new_index.type, ts.IndexType):
+                    raise errors.DSLError(
+                        node.location,
+                        f"Fields need to be indexed with a local dimension, e.g. "
+                        f"'field[LocalDim(0)]', got '{node.index}'.",
+                    )
                 new_type = ts.FieldType(
                     dims=[d for d in dims if d != new_index.type.dim],
                     dtype=dtype,
                 )
             case _:
-                raise errors.DSLError(
-                    new_value.location, "Could not deduce type of subscript expression."
+                raise ffront_type_info.not_subscriptable_error(
+                    new_value.type, location=node.location
                 )
 
         return foast.Subscript(

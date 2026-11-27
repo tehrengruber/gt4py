@@ -249,13 +249,14 @@ class ProgramParser(DialectParser[past.Program]):
     def visit_UnaryOp(self, node: ast.UnaryOp) -> past.Constant:
         loc = self.get_location(node)
         if (
-            isinstance(node.op, ast.USub)
+            isinstance(node.op, (ast.USub, ast.UAdd))
             and isinstance(node.operand, ast.Constant)
             and core_defs.is_scalar_type(node.operand.value)
             and not isinstance(node.operand.value, core_defs.BOOL_TYPES)
         ):
             symbol_type = type_translation.from_value(node.operand.value)
-            return past.Constant(value=-node.operand.value, type=symbol_type, location=loc)
+            value = -node.operand.value if isinstance(node.op, ast.USub) else node.operand.value
+            return past.Constant(value=value, type=symbol_type, location=loc)
         raise errors.DSLError(loc, "Unary operators are only applicable to scalar literals.")
 
     def visit_Constant(self, node: ast.Constant) -> past.Constant:

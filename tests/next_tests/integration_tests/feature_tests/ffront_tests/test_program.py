@@ -325,3 +325,53 @@ def test_in_field_arg_with_non_zero_domain_start(cartesian_case, copy_program_de
     ref[1:9] = inp.asnumpy()
 
     cases.verify(cartesian_case, copy_program, inp, out=out, ref=ref)
+
+
+@pytest.mark.uses_tuple_args
+@pytest.mark.uses_scalar_in_domain
+@pytest.mark.uses_scalar_in_domain_and_fo
+def test_tuple_subscript(cartesian_case):
+    @gtx.field_operator
+    def scale_by(a: cases.IJField, scale: gtx.int32) -> cases.IJField:
+        return scale * a
+
+    @gtx.program
+    def testee(
+        a: cases.IJField,
+        bounds: tuple[tuple[gtx.int32, gtx.int32], tuple[gtx.int32, gtx.int32], gtx.int32],
+        out: cases.IJField,
+    ):
+        scale_by(
+            a,
+            bounds[-1],
+            out=out,
+            domain={IDim: (bounds[0][0], bounds[0][1]), JDim: (bounds[1][0], bounds[-2][-1])},
+        )
+
+    size_i, size_j = cartesian_case.default_sizes[IDim], cartesian_case.default_sizes[JDim]
+    bounds = (
+        (gtx.int32(1), gtx.int32(size_i - 1)),
+        (gtx.int32(2), gtx.int32(size_j - 1)),
+        gtx.int32(3),
+    )
+    a = cases.allocate(cartesian_case, testee, "a")()
+    out = cases.allocate(cartesian_case, testee, "out").zeros()()
+
+    ref = np.zeros_like(out.asnumpy())
+    region = (slice(1, size_i - 1), slice(2, size_j - 1))
+    ref[region] = 3 * a.asnumpy()[region]
+
+    cases.verify(cartesian_case, testee, a, bounds, out=out, ref=ref)
+
+
+@pytest.mark.uses_tuple_args
+def test_tuple_subscript_in_field_operator(cartesian_case):
+    @gtx.field_operator
+    def testee(a: cases.IJField, t: tuple[tuple[gtx.int32, gtx.int32], gtx.int32]) -> cases.IJField:
+        return t[-1] * a + t[0][-1]
+
+    t = ((gtx.int32(1), gtx.int32(2)), gtx.int32(3))
+    a = cases.allocate(cartesian_case, testee, "a")()
+    out = cases.allocate(cartesian_case, testee, cases.RETURN)()
+
+    cases.verify(cartesian_case, testee, a, t, out=out, ref=3 * a.asnumpy() + 2)

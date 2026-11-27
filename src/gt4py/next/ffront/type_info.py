@@ -8,12 +8,13 @@
 import functools
 import inspect
 from collections.abc import Callable, Iterable
-from typing import Any, Iterator, Sequence, cast
+from typing import Any, Iterator, Optional, Sequence, cast
 
 import gt4py.next.ffront.type_specifications as ts_ffront
 import gt4py.next.type_system.type_specifications as ts
+from gt4py import eve
 from gt4py.eve import datamodels
-from gt4py.next import common, utils
+from gt4py.next import common, errors, utils
 from gt4py.next.ffront.type_specifications import ProgramType
 from gt4py.next.type_system import type_info
 
@@ -26,6 +27,72 @@ named_collections_to_tuple_types = cast(
         result_collection_constructor=lambda _, elems: ts.TupleType(types=list(elems)),
     ),
 )
+
+
+def tuple_element_type(
+    tuple_type: ts.TupleType,
+    index: Any,
+    *,
+    location: Optional[eve.SourceLocation],
+    index_repr: str,
+) -> ts.TypeSpec:
+    """
+    Return the type of an element of a tuple.
+
+    Shared by field operators and programs so that both accept the same element accesses. As in
+    Python, negative indices count from the end.
+
+    Args:
+        tuple_type: The type of the subscripted value.
+        index: The value of the index, `None` if the index is not a literal.
+        location: Location of the subscript, used for the error.
+        index_repr: The index as written by the user, shown in the error.
+
+    Raises:
+        DSLError: If `index` is not a literal integer within the bounds of the tuple.
+    """
+    size = len(tuple_type.types)
+    # `type(...) is int` rejects `bool`
+    if type(index) is not int or not -size <= index < size:
+        raise errors.DSLError(
+            location,
+            f"Tuples need to be indexed with literal integers in [-{size}, {size}), "
+            f"got '{index_repr}'.",
+        )
+    return tuple_type.types[index]
+
+
+def not_subscriptable_error(
+    value_type: Optional[ts.TypeSpec], *, location: Optional[eve.SourceLocation]
+) -> errors.DSLError:
+    """Return the error for subscripting a value of type `value_type` that can not be subscripted."""
+    hints = []
+    if isinstance(value_type, ts.NamedCollectionType):
+        hints.append(
+            f"Access the fields of named collections by name: {', '.join(value_type.keys)}."
+        )
+    return errors.DSLError(
+        location, f"Values of type '{value_type}' can not be subscripted.", hints=hints
+    )
+
+
+def attribute_type(
+    value_type: Optional[ts.TypeSpec], attr: str, *, location: Optional[eve.SourceLocation]
+) -> ts.TypeSpec:
+    """
+    Return the type of attribute `attr` of a value of type `value_type`.
+
+    Raises:
+        MissingAttributeError: If values of type `value_type` have no attribute `attr`.
+    """
+    if isinstance(value_type, ts.NamedCollectionType):
+        if attr not in value_type.keys:
+            raise errors.MissingAttributeError(location, attr)
+        return value_type.types[value_type.keys.index(attr)]
+    try:
+        return getattr(value_type, attr)
+    except AttributeError:
+        raise errors.MissingAttributeError(location, attr) from None
 
 
 def _is_zero_dim_field(field: ts.TypeSpec) -> bool:

@@ -426,6 +426,18 @@ def test_unary_op_type_conversion(var, var_type):
     assert lowered.expr == reference
 
 
+def test_negative_tuple_index():
+    def foo(
+        a: tuple[gtx.Field[[TDim], float64], tuple[gtx.Field[[TDim], float64], gtx.int32]],
+    ) -> gtx.Field[[TDim], float64]:
+        return a[-1][-2]
+
+    parsed = FieldOperatorParser.apply_to_function(foo)
+    lowered = FieldOperatorLowering.apply(parsed)
+
+    assert lowered.expr == im.tuple_get(0, im.tuple_get(1, "a"))
+
+
 def test_unpacking():
     """Unpacking assigns should get separated."""
 
