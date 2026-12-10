@@ -292,10 +292,18 @@ def check_consistent_dimension_definitions(
     Reject two different definitions spelled with the same tag.
 
     They would collide on every identifier derived from the tag (gtfn tag types, DaCe symbols,
-    offset-provider keys). The base of a staggered dimension is checked as well.
+    offset-provider keys). The axis of a staggered dimension is checked as well.
     """
     seen: dict[common.Tag, common.DimensionDefinition] = {}
-    for definition in (r for top in definitions for r in (top, top.base) if r is not None):
+    for definition in (
+        r
+        for top in definitions
+        for r in (
+            (top, top.as_non_staggered())
+            if isinstance(top, common.CartesianDimensionDefinition)
+            else (top,)
+        )
+    ):
         if (other := seen.setdefault(definition.tag, definition)) != definition:
             raise ValueError(
                 f"Two different dimensions share the tag '{definition.tag}': {other!r} and {definition!r}."

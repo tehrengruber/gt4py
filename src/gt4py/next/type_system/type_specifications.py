@@ -49,35 +49,15 @@ class VoidType(TypeSpec):
     """
 
 
-# NOTE: type specifications store only `common.DimensionDefinition` values. The constructors accept
-# dimension classes too and convert them, so that user code can pass what it has.
-def dimension_field() -> typing.Any:
-    """A datamodel field holding a `common.DimensionDefinition`, converting a dimension class."""
-    return eve_datamodels.field(converter=common.dimension_definition)
-
-
-def _optional_dimension_definition(
-    dim: Optional[common.Dimension | common.DimensionDefinition],
-) -> Optional[common.DimensionDefinition]:
-    return None if dim is None else common.dimension_definition(dim)
-
-
-def dimension_list_field() -> typing.Any:
-    """A datamodel field holding a list of `common.DimensionDefinition`, converting dimension classes."""
-    return eve_datamodels.field(converter=_dims_list)
-
-
+# NOTE: type specifications hold `common.DimensionDefinition`s: dimension classes as they are (a class
+# is its definition) or plain definitions, which compare equal to them.
 def _dims_list(dims: typing.Any) -> typing.Any:
     # NOTE: `FieldType.dims` may be `...` (see `FieldType.__str__`), which passes through.
-    return dims if dims is Ellipsis else common.dimension_definitions(dims)
-
-
-def _dims_tuple(dims: typing.Iterable[common.Dimension | common.DimensionDefinition]) -> tuple:
-    return tuple(common.dimension_definitions(dims))
+    return dims if dims is Ellipsis else list(dims)
 
 
 class DimensionType(TypeSpec):
-    dim: common.DimensionDefinition = dimension_field()
+    dim: common.DimensionDefinition
 
     def __str__(self) -> str:
         return str(self.dim)
@@ -88,7 +68,7 @@ class IndexType(TypeSpec):
     Represents the type of an index into a dimension.
     """
 
-    dim: common.DimensionDefinition = dimension_field()
+    dim: common.DimensionDefinition
 
     def __str__(self) -> str:
         return f"Index[{self.dim}]"
@@ -96,11 +76,11 @@ class IndexType(TypeSpec):
 
 class OffsetType(TypeSpec):
     # TODO(havogt): replace by ConnectivityType
-    source: common.DimensionDefinition = dimension_field()
+    source: common.DimensionDefinition
     target: (
         tuple[common.DimensionDefinition]
         | tuple[common.DimensionDefinition, common.DimensionDefinition]
-    ) = eve_datamodels.field(converter=_dims_tuple)
+    ) = eve_datamodels.field(converter=tuple)
     #: The offset-provider key; `None` for the untagged Cartesian `Dim + offset`.
     tag: Optional[common.Tag] = None
 
@@ -144,13 +124,11 @@ class ListType(DataType):
     """
 
     element_type: DataType
-    offset_type: common.DimensionDefinition | None = eve_datamodels.field(
-        converter=_optional_dimension_definition
-    )
+    offset_type: common.DimensionDefinition | None
 
 
 class FieldType(DataType, CallableType):
-    dims: list[common.DimensionDefinition] = dimension_list_field()
+    dims: list[common.DimensionDefinition] = eve_datamodels.field(converter=_dims_list)
     dtype: ScalarType | ListType
 
     def __str__(self) -> str:
@@ -261,4 +239,4 @@ class ConstructorType(CallableType):
 
 
 class DomainType(DataType):
-    dims: list[common.DimensionDefinition] = dimension_list_field()
+    dims: list[common.DimensionDefinition] = eve_datamodels.field(converter=_dims_list)

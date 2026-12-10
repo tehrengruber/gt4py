@@ -220,12 +220,12 @@ def make_staggered_program(input_dim, scan_dim, levels=80, forward=True, mixed=F
     )
 
 
-@pytest.mark.parametrize("input_dim", [K, common.flip_staggered(K)])
+@pytest.mark.parametrize("input_dim", [K, K.flip_staggered()])
 @pytest.mark.parametrize("forward", [False, True])
 @pytest.mark.parametrize("mixed", [False, True])
 @pytest.mark.parametrize("levels", [80, 120])
 def test_compiled_staggered_scan_fusion(tmp_path, input_dim, forward, mixed, levels):
-    scan_dim = common.flip_staggered(input_dim)
+    scan_dim = input_dim.flip_staggered()
     program = make_staggered_program(input_dim, scan_dim, levels, forward, mixed)
     graph = DaCeTranslator(
         device_type=core_defs.DeviceType.CPU,

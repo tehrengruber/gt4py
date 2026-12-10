@@ -10,11 +10,14 @@
 Compilation tasks over dimensions that a worker cannot import.
 
 The `ProcessRunner` compiles in a spawn worker, which cannot import classes declared in an
-interactive `__main__` (a notebook). Below the frontend, dimensions are `DimensionDefinition` values;
-only the runtime offset provider still holds classes, and the runner ships those as their definitions.
+interactive `__main__` (a notebook). Dimension classes pickle by reference everywhere, except at
+this boundary: the runner pickles the task with `common.PlainDefinitionPickler`, which writes each
+class (in the IR, the argument types and the offset provider's connectivities alike) as its plain
+`DimensionDefinition`. That compares equal to the class, so the artifact the worker returns works
+in the parent.
 """
 
-import io
+import pickletools
 import os
 import pickle
 import subprocess
@@ -30,19 +33,26 @@ from gt4py.next import common
 from gt4py.next.otf import arguments, compilation_tasks, runners
 
 
-def _notebook_dim(name: str, base: type, **kwargs) -> gtx.Dimension:
+def _notebook_dim(name: str, base: type, *, staggered: bool = False, **kwargs) -> gtx.Dimension:
     # As if declared in a notebook cell: module `__main__`, which a spawn worker cannot import.
-    return common.DimensionMeta(
-        name, (base,), {"__module__": "__main__", "__qualname__": name, "__slots__": ()}, **kwargs
-    )
+    namespace = {"__module__": "__main__", "__qualname__": name, "__slots__": ()}
+    if staggered:
+        namespace["Staggered"] = common.IndexType(
+            "Staggered",
+            (gtx.StaggeredIndex,),
+            {"__module__": "__main__", "__qualname__": f"{name}.Staggered", "__slots__": ()},
+        )
+    return common.IndexType(name, (base,), namespace, **kwargs)
 
 
 NbIDim = _notebook_dim("NbIDim", gtx.CartesianIndex)
-NbKDim = _notebook_dim("NbKDim", gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL)
+NbKDim = _notebook_dim(
+    "NbKDim", gtx.CartesianIndex, staggered=True, kind=gtx.DimensionKind.VERTICAL
+)
 NbVertex = _notebook_dim("NbVertex", gtx.Index)
 NbEdge = _notebook_dim("NbEdge", gtx.Index)
 NbV2EDim = _notebook_dim("NbV2EDim", gtx.Index, kind=gtx.DimensionKind.LOCAL)
-NbKHalfDim = common.Staggered[NbKDim]
+NbKHalfDim = NbKDim.Staggered
 
 NbV2E = gtx.FieldOffset("NbV2E", source=NbEdge, target=(NbVertex, NbV2EDim))
 
@@ -86,16 +96,17 @@ def interactive_main(monkeypatch):
     return main
 
 
-def _main_dimensions_referenced(obj: object) -> list[str]:
-    found: list[str] = []
-
-    class _Scanner(pickle.Pickler):
-        def reducer_override(self, o: object):
-            if isinstance(o, common.DimensionMeta) and o.__module__ == "__main__":
-                found.append(o.__qualname__)
-            return NotImplemented
-
-    _Scanner(io.BytesIO()).dump(obj)
+def _main_dimensions_referenced(blob: bytes) -> list[str]:
+    """The names a pickle loads from `__main__`."""
+    found = []
+    strings: list[str] = []
+    for opcode, arg, _ in pickletools.genops(blob):
+        if isinstance(arg, str):
+            strings.append(arg)
+        if opcode.name == "STACK_GLOBAL" and strings[-2:-1] == ["__main__"]:
+            found.append(strings[-1])
+        elif opcode.name == "GLOBAL" and arg.startswith("__main__ "):
+            found.append(arg.partition(" ")[2])
     return found
 
 
@@ -108,12 +119,24 @@ def _shipped(program, *args, offset_provider):
     return task.executor, task.compilable
 
 
+def _load_without_main(blob: bytes):
+    # unpickled where `__main__` does not have the classes, as in a spawn worker
+    sys.modules["__main__"], saved = types.ModuleType("__main__"), sys.modules["__main__"]
+    try:
+        return pickle.loads(blob)
+    finally:
+        sys.modules["__main__"] = saved
+
+
 def test_cartesian_task_references_no_dimension_class(interactive_main):
     a = gtx.zeros({NbIDim: 4, NbKDim: 3})
     shipped = _shipped(cartesian_program, a, a, offset_provider={})
 
-    assert _main_dimensions_referenced(shipped) == []
-    pickle.dumps(shipped)  # nothing in it keeps the task from a worker
+    # by default, the classes in the task pickle by reference
+    assert "NbIDim" in _main_dimensions_referenced(pickle.dumps(shipped))
+    blob = runners._dumps_for_worker(shipped)
+    assert _main_dimensions_referenced(blob) == []
+    _load_without_main(blob)
 
 
 def _unstructured_args():
@@ -129,31 +152,19 @@ def test_unstructured_task_ships_connectivity_dimensions_as_definitions(interact
     """
     The runtime offset provider is still shipped (`CompileTimeArgs.offset_provider`, needed by
     the worker-side ITIR passes for domain sizes and `prune_empty_concat_where`), and a
-    connectivity's `domain` and `codomain` are dimension classes: they go as their definitions.
+    connectivity's `domain` and `codomain` are dimension classes: they go as plain definitions.
     """
     args, offset_provider = _unstructured_args()
-    executor, compilable = _shipped(unstructured_program, *args, offset_provider=offset_provider)
+    blob = runners._dumps_for_worker(
+        _shipped(unstructured_program, *args, offset_provider=offset_provider)
+    )
+    assert _main_dimensions_referenced(blob) == []
 
-    assert _main_dimensions_referenced(compilable.data) == []  # the IR is self-contained
-    assert _main_dimensions_referenced(compilable.args.args) == []  # so are the arg types
-    assert sorted(set(_main_dimensions_referenced(compilable.args.offset_provider))) == [
-        "NbEdge",
-        "NbV2EDim",
-        "NbVertex",
-    ]
-    blob = pickle.dumps((executor, compilable))
-
-    # unpickled where `__main__` does not have them: found by their definitions, not by name (a
-    # worker, where no class has the definitions, synthesizes them, see the spawn tests below)
-    monkeypatch_main = types.ModuleType("__main__")
-    sys.modules["__main__"], saved = monkeypatch_main, sys.modules["__main__"]
-    try:
-        _, shipped_compilable = pickle.loads(blob)
-    finally:
-        sys.modules["__main__"] = saved
+    _, shipped_compilable = _load_without_main(blob)
     connectivity = shipped_compilable.args.offset_provider["NbV2E"]
-    assert connectivity.domain.dims == (NbVertex, NbV2EDim)
-    assert connectivity.codomain is NbEdge
+    assert connectivity.domain.dims == (NbVertex, NbV2EDim)  # equal by fields
+    assert type(connectivity.codomain) is common.DimensionDefinition
+    assert connectivity.codomain == NbEdge
 
 
 def test_cartesian_task_compiles_in_a_spawn_worker(interactive_main, tmp_path):
@@ -209,7 +220,8 @@ from gt4py.next import common, fingerprinting
 class Vertex(gtx.Index): ...
 class Edge(gtx.Index): ...
 class E2VDim(gtx.Index, kind=gtx.DimensionKind.LOCAL): ...
-class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL): ...
+class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL):
+    class Staggered(gtx.StaggeredIndex): ...
 
 
 E2V = gtx.FieldOffset(E2VDim.tag, source=Vertex, target=(Edge, E2VDim))
@@ -221,8 +233,8 @@ def first_vertex(v: gtx.Field[gtx.Dims[Vertex], gtx.float64]) -> gtx.Field[gtx.D
 
 
 def describe():
-    dims = (Vertex, E2VDim, common.Staggered[KDim])
-    return [(common.dimension_definition(d), fingerprinting.strict_fingerprinter(d)) for d in dims]
+    dims = (Vertex, E2VDim, KDim.Staggered)
+    return [(common.plain_definition(d), fingerprinting.strict_fingerprinter(d)) for d in dims]
 
 
 if __name__ == "__main__":
@@ -230,7 +242,7 @@ if __name__ == "__main__":
     context = multiprocessing.get_context("spawn")
     with concurrent.futures.ProcessPoolExecutor(1, mp_context=context) as pool:
         assert pool.submit(describe).result() == describe()
-        assert pool.submit(common.dimension_definition, Vertex).result() == common.dimension_definition(Vertex)
+        assert pool.submit(common.plain_definition, Vertex).result() == Vertex
 
     e2v = gtx.as_connectivity([Edge, E2VDim], Vertex, np.array([[1, 0], [2, 1]], np.int32))
     out = gtx.zeros({Edge: 2})
@@ -243,7 +255,7 @@ def test_dimensions_declared_in_a_script_compile_in_a_spawn_worker(tmp_path):
     """
     A spawn worker re-imports a script's `__main__` as `__mp_main__`: its dimensions are the same.
 
-    The IR holds definitions made in the parent, the connectivity's classes are converted in the worker.
+    The pool pickles by reference here (not through the runner): `__mp_main__` has the classes.
     """
     script = tmp_path / "script.py"
     script.write_text(_GUARDED_SCRIPT)

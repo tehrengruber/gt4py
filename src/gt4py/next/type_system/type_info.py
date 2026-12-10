@@ -394,7 +394,7 @@ def extract_dims(symbol_type: ts.TypeSpec) -> list[common.DimensionDefinition]:
         >>> class I(common.CartesianIndex): ...
         >>> class J(common.CartesianIndex): ...
         >>> extract_dims(ts.FieldType(dims=[I, J], dtype=ts.ScalarType(kind=ts.ScalarKind.INT64)))
-        [DimensionDefinition(gt4py.next.type_system.type_info:I, horizontal, cartesian_axis), DimensionDefinition(gt4py.next.type_system.type_info:J, horizontal, cartesian_axis)]
+        [gt4py.next.type_system.type_info:I[horizontal], gt4py.next.type_system.type_info:J[horizontal]]
     """
     if isinstance(symbol_type, ts.ScalarType):
         return []
@@ -578,13 +578,13 @@ def promote(
     >>> promoted: ts.FieldType = promote(
     ...     ts.FieldType(dims=[I, J], dtype=dtype), ts.FieldType(dims=[I, J, K], dtype=dtype), dtype
     ... )
-    >>> promoted.dims == common.dimension_definitions([I, J, K]) and promoted.dtype == dtype
+    >>> promoted.dims == [I, J, K] and promoted.dtype == dtype
     True
 
     >>> promoted: ts.FieldType = promote(
     ...     ts.FieldType(dims=[I, J], dtype=dtype), ts.FieldType(dims=[K], dtype=dtype)
     ... )
-    >>> promoted.dims == common.dimension_definitions([I, J, K]) and promoted.dtype == dtype
+    >>> promoted.dims == [I, J, K] and promoted.dtype == dtype
     True
 
     >>> class V2E(common.Index, kind=common.DimensionKind.LOCAL): ...

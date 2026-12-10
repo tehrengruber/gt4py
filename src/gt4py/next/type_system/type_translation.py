@@ -19,7 +19,7 @@ import pkgutil
 import sys
 import types
 import typing
-from typing import Any, ForwardRef, Optional, TypeAlias, cast
+from typing import Any, ForwardRef, Optional, TypeAlias
 
 import numpy as np
 import numpy.typing as npt
@@ -219,11 +219,9 @@ def from_type_hint(
             )
             if isinstance(dim_arg, list):
                 for d in dim_arg:
-                    if not isinstance(d, common.DimensionMeta):
+                    if not isinstance(d, common.DimensionDefinition):
                         raise ValueError(f"Invalid field dimension definition '{d}'.")
-                    dims.append(
-                        common.dimension_definition(cast(common.Dimension, d))
-                    )  # edge: class -> value
+                    dims.append(d)
             else:
                 raise ValueError(f"Invalid field dimensions '{dim_arg}'.")
 
@@ -353,12 +351,10 @@ def from_value(value: Any, *, allow_deferred: bool = False) -> ts.TypeSpec:
                 f"Value '{value}' is out of range to be representable as 'INT32' or 'INT64'."
             )
         return candidate_type
-    elif isinstance(value, common.DimensionMeta):
-        symbol_type = ts.DimensionType(
-            dim=common.dimension_definition(cast(common.Dimension, value))
-        )
+    elif isinstance(value, common.DimensionDefinition):
+        symbol_type = ts.DimensionType(dim=value)
     elif isinstance(value, common.Field):
-        dims = common.dimension_definitions(value.domain.dims)
+        dims = list(value.domain.dims)
         dtype = from_type_hint(value.dtype.scalar_type)
         assert isinstance(dtype, ts.ScalarType)
         symbol_type = ts.FieldType(dims=dims, dtype=dtype)

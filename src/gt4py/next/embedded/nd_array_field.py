@@ -144,7 +144,7 @@ class NdArrayField(common.MutableField[common.DimsT, core_defs.ScalarT]):
         domain = common.domain(domain)
         array = _asarray(data, dtype)
 
-        assert all(isinstance(d, common.DimensionMeta) for d in domain.dims), domain
+        assert all(isinstance(d, common.DimensionDefinition) for d in domain.dims), domain
         assert len(domain) == array.ndim
         assert all(s == 1 or len(r) == s for r, s in zip(domain.ranges, array.shape))
 
@@ -504,11 +504,11 @@ class NdArrayConnectivityField(
 
         assert issubclass(array_ops.of(array).scalar_type(array.dtype), core_defs.INTEGRAL_TYPES)
 
-        assert all(isinstance(d, common.DimensionMeta) for d in domain.dims), domain
+        assert all(isinstance(d, common.DimensionDefinition) for d in domain.dims), domain
         assert len(domain) == array.ndim
         assert all(len(r) == s or s == 1 for r, s in zip(domain.ranges, array.shape))
 
-        assert isinstance(codomain, common.DimensionMeta)
+        assert isinstance(codomain, common.DimensionDefinition)
 
         return cls(domain, array, codomain, _skip_value=skip_value)
 

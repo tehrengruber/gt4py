@@ -359,13 +359,13 @@ def test_unit_stride_dimension_of_definitions(dims, expected):
         seen.extend(dims)
         return next_allocators.horizontal_first_layout_mapper(dims)
 
-    definitions = [common.dimension_definition(dim) for dim in dims]
+    definitions = [common.plain_definition(dim) for dim in dims]
 
     result = next_allocators.unit_stride_dimension(mapper, definitions)
 
-    assert result == common.dimension_definition(expected)
-    # the layout mapper of an allocator is always called with the dimension classes
-    assert all(a is b for a, b in zip(seen, dims, strict=True))
+    assert result == common.plain_definition(expected)
+    # the layout mapper gets the plain definitions as they are: they compare equal to the classes
+    assert seen == list(dims)
 
 
 @pytest.mark.parametrize("dims, expected", _UNIT_STRIDE_CASES)

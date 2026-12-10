@@ -16,10 +16,11 @@ from gt4py.next import common, constructors
 from next_tests.toy_connectivity import E2VDim, Edge, V2EDim, V2VDim, Vertex
 
 
-class I(common.CartesianIndex): ...
+class I(common.CartesianIndex):
+    class Staggered(common.StaggeredIndex): ...
 
 
-IHalf = common.flip_staggered(I)
+IHalf = I.flip_staggered()
 
 
 class J(common.CartesianIndex): ...
@@ -120,7 +121,7 @@ def test_unstructured_translate_empty_range():
         [itir.OffsetLiteral(value=V2EDim.tag), itir.OffsetLiteral(value=0)], offset_provider
     )
     assert translated.empty()
-    assert set(translated.ranges.keys()) == {common.dimension_definition(Edge)}
+    assert set(translated.ranges.keys()) == {common.plain_definition(Edge)}
 
 
 def test_domain_intersection():
@@ -154,7 +155,7 @@ def test_domain_intersection_empty_with_infinite_range():
 
     result = domain_utils.domain_intersection(empty, half_infinite)
     assert result.empty()
-    assert result.ranges[common.dimension_definition(I)].stop != itir.InfinityLiteral.POSITIVE
+    assert result.ranges[common.plain_definition(I)].stop != itir.InfinityLiteral.POSITIVE
 
 
 def test_domain_union_then_intersection():

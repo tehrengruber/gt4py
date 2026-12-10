@@ -266,7 +266,8 @@ class IDim(gtx.CartesianIndex): ...
 class JDim(gtx.CartesianIndex): ...
 
 
-class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL): ...
+class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL):
+    class Staggered(gtx.StaggeredIndex): ...
 
 
 class Vertex(gtx.Index): ...
@@ -291,11 +292,8 @@ def test_axis_literal_without_header_is_printed_in_full():
 
 def test_axis_literal_of_unimportable_definition():
     # printing never imports: the literal carries its definition
-    definition = common.DimensionDefinition(
-        module="not.loaded",
-        qualname="KDim",
-        kind=common.DimensionKind.VERTICAL,
-        is_cartesian_axis=True,
+    definition = common.CartesianDimensionDefinition(
+        module="not.loaded", qualname="KDim", kind=common.DimensionKind.VERTICAL
     )
     assert pformat(ir.AxisLiteral(dim=definition)) == "dim KDim = not.loaded:KDimᵥᵃ;\nKDimᵥ"
 
@@ -312,13 +310,13 @@ def test_named_range_horizontal():
 
 def test_dimension_header_is_printed_once_at_the_root():
     testee = im.make_tuple(
-        im.domain(common.GridType.CARTESIAN, {IDim: (0, 10), common.Staggered[KDim]: (0, 5)}),
+        im.domain(common.GridType.CARTESIAN, {IDim: (0, 10), KDim.Staggered: (0, 5)}),
         ir.AxisLiteral(dim=IDim),
     )
     expected = (
         f"dim IDim = {IDim.tag}ₕᵃ;\n"
-        f"dim Staggered[KDim] = {common.Staggered[KDim].tag}ᵥᵃ;\n"
-        "{c⟨ IDimₕ: [0, 10[, Staggered[KDim]ᵥ: [0, 5[ ⟩, IDimₕ}"
+        f"dim KDim.Staggered = {KDim.Staggered.tag}ᵥˢ;\n"
+        "{c⟨ IDimₕ: [0, 10[, KDim.Staggeredᵥ: [0, 5[ ⟩, IDimₕ}"
     )
     assert pformat(testee) == expected
 
@@ -329,7 +327,9 @@ def _definition(
     kind: common.DimensionKind = common.DimensionKind.HORIZONTAL,
     is_cartesian_axis: bool = False,
 ) -> common.DimensionDefinition:
-    return common.DimensionDefinition(module, qualname, kind, is_cartesian_axis)
+    if is_cartesian_axis:
+        return common.CartesianDimensionDefinition(module, qualname, kind)
+    return common.DimensionDefinition(module, qualname, kind)
 
 
 def test_short_names_are_qualnames_if_unique():
@@ -355,21 +355,16 @@ def test_colliding_short_names_get_the_shortest_distinguishing_module_suffix():
     assert pretty_printer.short_dimension_names(reversed(dims)) == names
 
 
-def test_colliding_staggered_short_names_are_told_apart_by_their_base():
+def test_colliding_staggered_short_names_are_told_apart_by_their_module():
     vertical = common.DimensionKind.VERTICAL
     k1, k2 = (
         _definition(module, "K", vertical, is_cartesian_axis=True)
         for module in ("pkg.one", "pkg.two")
     )
-    k1_half, k2_half = (
-        common.DimensionDefinition.from_tag(
-            f"gt4py.next.common.dimensions:Staggered[{k.tag}]", vertical, is_cartesian_axis=True
-        )
-        for k in (k1, k2)
-    )
+    k1_half, k2_half = (k.flip_staggered() for k in (k1, k2))
     testee = im.make_tuple(*(ir.AxisLiteral(dim=dim) for dim in (k1, k2, k1_half, k2_half)))
     assert pformat(testee).splitlines()[-1] == (
-        "{one.Kᵥ, two.Kᵥ, Staggered[one.K]ᵥ, Staggered[two.K]ᵥ}"
+        "{one.Kᵥ, two.Kᵥ, one.K.Staggeredᵥ, two.K.Staggeredᵥ}"
     )
 
 

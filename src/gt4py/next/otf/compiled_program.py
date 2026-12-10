@@ -423,6 +423,7 @@ class CompiledProgramsPool(Generic[ffront_stages.DSLDefinitionT]):
                     {k: type_translation.from_value(v) for k, v in canonical_kwargs.items()},
                 ),
                 ignore_identity=True,
+                pickler_type=common.PlainDefinitionPickler,
             )
         else:
             arg_specialization_key = None
@@ -653,7 +654,11 @@ class CompiledProgramsPool(Generic[ffront_stages.DSLDefinitionT]):
         key = (
             self._argument_descriptor_cache_key_from_descriptors(argument_descriptor_contexts),
             common.hash_offset_provider_items_by_id(offset_provider),
-            eve_utils.content_hash(arg_specialization_info, ignore_identity=True)
+            eve_utils.content_hash(
+                arg_specialization_info,
+                ignore_identity=True,
+                pickler_type=common.PlainDefinitionPickler,
+            )
             if self._is_generic
             else None,
         )

@@ -46,7 +46,8 @@ import gt4py.next as gtx
 `i + 1`:
 
 ```{code-cell} ipython3
-class I(gtx.CartesianIndex): ...
+class I(gtx.CartesianIndex):
+    class Staggered(gtx.StaggeredIndex): ...
 IField = gtx.Field[gtx.Dims[I], gtx.float64]
 
 a = gtx.as_field({I: 6}, np.array([0.0, 1.0, 4.0, 9.0, 16.0, 25.0]))
@@ -300,10 +301,12 @@ change.
 
 Many discretizations on Cartesian grids place some quantities at the centers of
 the cells and others, like fluxes, at the interfaces between them. Such
-interfaces are described by the **staggered** counterpart of a dimension:
+interfaces are described by the **staggered** counterpart of a dimension, which
+an axis declares as a nested class (see the declaration of `I` above; an axis
+without it has no staggered counterpart):
 
 ```{code-cell} ipython3
-IHalf = gtx.flip_staggered(I)
+IHalf = I.Staggered
 
 IHalfField = gtx.Field[gtx.Dims[IHalf], gtx.float64]
 ```

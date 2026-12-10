@@ -49,18 +49,18 @@ def debug_info(
     return default
 
 
-def as_map_variable(param: gtx_common.DimensionLike | str) -> str:
+def as_map_variable(param: gtx_common.DimensionDefinition | str) -> str:
     """
     Turn a map-parameter option of a DaCe transformation into a map variable name.
 
     A dimension becomes its map variable (see `get_map_variable`), a string is already one.
     """
-    if isinstance(param, (gtx_common.DimensionMeta, gtx_common.DimensionDefinition)):
+    if isinstance(param, gtx_common.DimensionDefinition):
         return get_map_variable(param)
     return param
 
 
-def get_map_variable(dim: gtx_common.DimensionLike) -> str:
+def get_map_variable(dim: gtx_common.DimensionDefinition) -> str:
     """
     Format map variable name based on the naming convention for application-specific SDFG transformations.
     """
@@ -68,7 +68,8 @@ def get_map_variable(dim: gtx_common.DimensionLike) -> str:
     # ever carry either the staggered or the base dimension. The dace transformations for map
     # fusion and map splitting rely on the names of the map variables to match the field
     # dimensions and decide whether two maps have the same iteration space.
-    dim = gtx_common.as_non_staggered(dim)
+    if isinstance(dim, gtx_common.CartesianDimensionDefinition):
+        dim = dim.as_non_staggered()
     suffix = "dim" if dim.kind == gtx_common.DimensionKind.LOCAL else ""
     return f"i_{gtx_common.codegen_name(dim.tag)}_gtx_{dim.kind}{suffix}"
 

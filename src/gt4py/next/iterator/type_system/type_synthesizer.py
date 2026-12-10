@@ -26,7 +26,11 @@ def _type_synth_arg_cache_key(type_or_synth: TypeOrTypeSynthesizer) -> int:
     if isinstance(type_or_synth, TypeSynthesizer):
         return id(type_or_synth)
     # TODO(tehrengruber): use regular __hash__ again when ts.TypeSpec supports it.
-    return hash(eve_utils.content_hash(type_or_synth, ignore_identity=True))
+    return hash(
+        eve_utils.content_hash(
+            type_or_synth, ignore_identity=True, pickler_type=common.PlainDefinitionPickler
+        )
+    )
 
 
 @dataclasses.dataclass
@@ -415,7 +419,7 @@ def _canonicalize_nb_fields(
     ...     dtype=ts.ScalarType(kind=ts.ScalarKind.FLOAT64),
     ... )
     >>> _canonicalize_nb_fields(input_field)
-    FieldType(dims=[DimensionDefinition(gt4py.next.iterator.type_system.type_synthesizer:Vertex, horizontal)], dtype=ListType(element_type=ScalarType(kind=<ScalarKind.FLOAT64: 11>, shape=None), offset_type=DimensionDefinition(gt4py.next.iterator.type_system.type_synthesizer:V2E, local)))
+    FieldType(dims=[gt4py.next.iterator.type_system.type_synthesizer:Vertex[horizontal]], dtype=ListType(element_type=ScalarType(kind=<ScalarKind.FLOAT64: 11>, shape=None), offset_type=gt4py.next.iterator.type_system.type_synthesizer:V2E[local]))
     """
     match input_:
         case tuple() | ts.TupleType():
@@ -505,15 +509,13 @@ def _resolve_dimensions(
         ...         max_neighbors=4,
         ...     ),
         ... }
-        >>> _resolve_dimensions(
-        ...     common.dimension_definitions(input_dims), shift_tuple, offset_provider_type
-        ... )
-        [DimensionDefinition(gt4py.next.iterator.type_system.type_synthesizer:Cell, horizontal), DimensionDefinition(gt4py.next.iterator.type_system.type_synthesizer:K, vertical, cartesian_axis)]
+        >>> _resolve_dimensions(list(input_dims), shift_tuple, offset_provider_type)
+        [gt4py.next.iterator.type_system.type_synthesizer:Cell[horizontal], gt4py.next.iterator.type_system.type_synthesizer:K[vertical]]
         >>> from gt4py.next.iterator.ir_utils import ir_makers as im
-        >>> class IDim(common.CartesianIndex): ...
-        >>> IHalfDim = common.flip_staggered(IDim)
+        >>> class IDim(common.CartesianIndex):
+        ...     class Staggered(common.StaggeredIndex): ...
+        >>> IHalfDim = IDim.Staggered
         >>> class JDim(common.CartesianIndex): ...
-        >>> JHalfDim = common.flip_staggered(JDim)
         >>> input_dims = [IDim, JDim]
         >>> shift_tuple = (
         ...     itir.CartesianOffset(
@@ -527,10 +529,8 @@ def _resolve_dimensions(
         ...     ),
         ...     itir.OffsetLiteral(value=0),
         ... )
-        >>> _resolve_dimensions(
-        ...     common.dimension_definitions(input_dims), shift_tuple, offset_provider_type
-        ... )
-        [DimensionDefinition(gt4py.next.iterator.type_system.type_synthesizer:JDim, horizontal, cartesian_axis), DimensionDefinition(gt4py.next.iterator.type_system.type_synthesizer:IDim, horizontal, cartesian_axis)]
+        >>> _resolve_dimensions(list(input_dims), shift_tuple, offset_provider_type)
+        [gt4py.next.iterator.type_system.type_synthesizer:JDim[horizontal], gt4py.next.iterator.type_system.type_synthesizer:IDim[horizontal]]
 
     """
     resolved_dims = []

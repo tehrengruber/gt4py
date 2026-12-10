@@ -179,14 +179,10 @@ def _generate_source(
     offset_literals_src = "\n".join(
         f'{common.codegen_name(o)} = offset("{o}")' for o in offset_literals
     )
-    # NOTE: the program runs embedded on classes, and `synthesize_dimension` returns the class the
-    # fields of the call are built on.
+    # NOTE: plain definitions, which compare equal to the classes the fields of the call are built on
     axis_literals_src = "\n".join(
         sorted(
-            f"{common.codegen_name(o.value)} = common.synthesize_dimension("
-            f"common.DimensionDefinition.from_tag({o.value!r}, common.DimensionKind({o.dim.kind.value!r}),"
-            f" is_cartesian_axis={o.dim.is_cartesian_axis}))"
-            for o in axis_literals_set
+            f"{common.codegen_name(o.value)} = {_definition_src(o.dim)}" for o in axis_literals_set
         )
     )
     source_code = f"{header}{offset_literals_src}\n{axis_literals_src}\n{program}"
@@ -196,6 +192,14 @@ def _generate_source(
 
     _SOURCE_CACHE[cache_key] = (source_code, entry_point_name)
     return source_code, entry_point_name
+
+
+def _definition_src(dim: common.DimensionDefinition) -> str:
+    module, qualname, kind, *rest = dim._fields()
+    args = ", ".join(
+        [repr(module), repr(qualname), f"common.DimensionKind({kind.value!r})", *map(repr, rest)]
+    )
+    return f"common.{type(common.plain_definition(dim)).__name__}({args})"
 
 
 def _load_module(source_code: str, debug: bool) -> types.ModuleType:

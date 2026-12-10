@@ -58,8 +58,8 @@ def test_rerun_module_with_roundtrip(tmp_path, monkeypatch):
     first_kdim, first_prog = module.KDim, module.prog.with_backend(roundtrip.default)
     assert np.allclose(_run(first_kdim, first_prog), [1, 2, 3, 4])
 
-    module = importlib.reload(module)  # the notebook re-run: same definition, so the same class
-    assert module.KDim is first_kdim
+    module = importlib.reload(module)  # the notebook re-run: same definition, an equal class
+    assert module.KDim is not first_kdim and module.KDim == first_kdim
     second_prog = module.prog.with_backend(roundtrip.default)
     assert np.allclose(_run(module.KDim, second_prog), [1, 2, 3, 4])
     # the program loaded in the first run is still alive, and the two programs can be mixed

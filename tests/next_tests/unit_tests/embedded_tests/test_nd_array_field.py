@@ -25,7 +25,7 @@ from gt4py.next.common import (
     DimensionKind,
     Domain,
     Field,
-    Staggered,
+    StaggeredIndex,
     UnitRange,
 )
 from gt4py.next.embedded import (
@@ -49,7 +49,8 @@ from next_tests.unit_tests.conftest import (
 )
 
 
-class I(CartesianIndex): ...
+class I(CartesianIndex):
+    class Staggered(StaggeredIndex): ...
 
 
 class J(CartesianIndex): ...
@@ -649,14 +650,14 @@ def test_domain_premap():
 
     # Relocation case
 
-    conn = common.CartesianConnectivity.for_relocation(I, Staggered[I])
+    conn = common.CartesianConnectivity.for_relocation(I, I.Staggered)
 
     result = data_field.premap(conn)
     expected = common._field(
         data_field.ndarray,
         domain=common.Domain(
             dims=(
-                Staggered[I],
+                I.Staggered,
                 J,
             ),
             ranges=(data_field.domain[I].value, data_field.domain[J].value),

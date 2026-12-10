@@ -27,9 +27,8 @@ _AXIS_KIND_FROM_SUFFIX = {v: k for k, v in pretty_printer.AXIS_KIND_SUFFIX.items
 
 # `dim_decl` is a header entry giving a short dimension name its full spelling (see
 # `pretty_printer`). `TAG`, the name in an axis or offset literal, is a dimension tag
-# `module:qualname` (ADR 0030), and -- for a parametrized dimension such as `Staggered[pkg:K]` --
-# with one bracketed tag. A short dimension name and an offset tag are the same without the
-# module part. Its parts are Python identifiers, Unicode included (a letter or `_`, then word
+# `module:qualname` (ADR 0030); a staggered dimension is `pkg:K.Staggered`. A short dimension
+# name and an offset tag are the same without the module part. Its parts are Python identifiers, Unicode included (a letter or `_`, then word
 # characters). Unambiguous here: a tag starts with a letter (a float does not). The suffixes are
 # word characters too, but each literal is a single terminal, so its regular expression backtracks
 # and leaves the last character to the suffix.
@@ -51,9 +50,9 @@ GRAMMAR = r"""
     TYPE_LITERAL: CNAME
     INT_LITERAL: SIGNED_INT
     FLOAT_LITERAL: SIGNED_FLOAT
-    TAG: /[^\W\d]\w*(?:\.[^\W\d]\w*)*(?::[^\W\d]\w*(?:\.[^\W\d]\w*)*)?(?:\[[^\W\d]\w*(?:\.[^\W\d]\w*)*(?::[^\W\d]\w*(?:\.[^\W\d]\w*)*)?\])?/
+    TAG: /[^\W\d]\w*(?:\.[^\W\d]\w*)*(?::[^\W\d]\w*(?:\.[^\W\d]\w*)*)?/
     OFFSET_LITERAL: ( INT_LITERAL | TAG ) "ₒ"
-    AXIS_LITERAL: TAG ("ᵥ" | "ₕ" | "ₗ") "ᵃ"?
+    AXIS_LITERAL: TAG ("ᵥ" | "ₕ" | "ₗ") ("ᵃ" | "ˢ")?
     INFINITY_LITERAL: "∞" | "-∞"
     _literal: INT_LITERAL | FLOAT_LITERAL | OFFSET_LITERAL | AXIS_LITERAL | INFINITY_LITERAL
     ID_NAME: CNAME
@@ -129,10 +128,12 @@ GRAMMAR = r"""
 """  # noqa: RUF001 [ambiguous-unicode-character-string]
 
 
-def _split_axis_literal(text: str) -> tuple[str, common.DimensionKind, bool]:
-    """Split an axis literal into its name, kind and whether it is spelled as a Cartesian axis."""
-    name = text.removesuffix(pretty_printer._CARTESIAN_AXIS_SUFFIX)
-    return name[:-1], _AXIS_KIND_FROM_SUFFIX[name[-1]], name != text
+def _split_axis_literal(text: str) -> tuple[str, common.DimensionKind, str]:
+    """Split an axis literal into its name, kind and axis suffix (empty if not an axis)."""
+    axis_suffix = ""
+    if text[-1] in (pretty_printer._CARTESIAN_AXIS_SUFFIX, pretty_printer._STAGGERED_AXIS_SUFFIX):
+        text, axis_suffix = text[:-1], text[-1]
+    return text[:-1], _AXIS_KIND_FROM_SUFFIX[text[-1]], axis_suffix
 
 
 def _is_full_tag(name: str) -> bool:
@@ -143,8 +144,16 @@ def _is_full_tag(name: str) -> bool:
 def _full_dimension_definition(text: str) -> common.DimensionDefinition:
     # NOTE: the tag and the suffixes rebuild the `DimensionDefinition` without importing the declaring
     # module.
-    tag, kind, is_cartesian_axis = _split_axis_literal(text)
-    return common.DimensionDefinition.from_tag(tag, kind, is_cartesian_axis=is_cartesian_axis)
+    tag, kind, axis_suffix = _split_axis_literal(text)
+    definition = common.DimensionDefinition.from_tag(tag, kind)
+    if not axis_suffix:
+        return definition
+    qualname = definition.qualname
+    staggered = axis_suffix == pretty_printer._STAGGERED_AXIS_SUFFIX
+    if staggered:
+        # the printed tag of a staggered axis spells the nested class, `<axis>.Staggered`
+        qualname = qualname.removesuffix(".Staggered")
+    return common.CartesianDimensionDefinition(definition.module, qualname, kind, staggered)
 
 
 def _bare_literal(value: str) -> ir.Literal:
@@ -215,7 +224,7 @@ class ToIrTransformer(lark_visitors.Transformer):
         return ir.InfinityLiteral.POSITIVE
 
     def AXIS_LITERAL(self, value: lark_lexer.Token) -> ir.AxisLiteral:
-        name, kind, is_cartesian_axis = _split_axis_literal(value.value)
+        name, kind, axis_suffix = _split_axis_literal(value.value)
         if _is_full_tag(name):
             return ir.AxisLiteral(dim=_full_dimension_definition(value.value))
         if (dim := self.dimensions.get(name)) is None:
@@ -224,7 +233,7 @@ class ToIrTransformer(lark_visitors.Transformer):
                 f" '{pretty_printer.DIMENSION_HEADER_KEYWORD} {name} = <module>:<qualname>"
                 "<suffixes>;'; otherwise spell the full tag 'module:qualname' in place."
             )
-        if dim.kind != kind or (is_cartesian_axis and not dim.is_cartesian_axis):
+        if dim.kind != kind or (axis_suffix and axis_suffix != pretty_printer._axis_suffix(dim)):
             raise ValueError(
                 f"'{value.value}' does not match the declaration of '{name}':"
                 f" '{pretty_printer.format_full_axis_literal(dim)}'."

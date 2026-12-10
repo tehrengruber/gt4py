@@ -17,8 +17,8 @@ Cartesian axis, `ᵃ`. `pretty_parser` rebuilds the exact `DimensionDefinition`s
 importing anything:
 
     dim IDim = my.model.dims:IDimₕᵃ;
-    dim Staggered[KDim] = gt4py.next.common.dimensions:Staggered[my.model.dims:KDim]ᵥᵃ;
-    c⟨ IDimₕ: [0, 10[, Staggered[KDim]ᵥ: [0, 81[ ⟩
+    dim KDim.Staggered = my.model.dims:KDim.Staggeredᵥᵃ;
+    c⟨ IDimₕ: [0, 10[, KDim.Staggeredᵥ: [0, 81[ ⟩
 
 The short name is the qualname. Different dimensions sharing one are told apart by the
 shortest module suffix that distinguishes them (`dims.IDim`, `other.dims.IDim`). Dimensions
@@ -160,9 +160,17 @@ AXIS_KIND_SUFFIX: Final = {
     ir.DimensionKind.VERTICAL: "ᵥ",
     ir.DimensionKind.LOCAL: "ₗ",
 }
-#: Printed after the kind suffix of a Cartesian axis. Together with the tag and the kind it is
-#: enough to rebuild the `DimensionDefinition` without importing anything.
+#: Printed after the kind suffix of a Cartesian axis, and of a staggered one. Together with the
+#: tag and the kind it is enough to rebuild the `DimensionDefinition` without importing anything.
 _CARTESIAN_AXIS_SUFFIX: Final = "ᵃ"
+_STAGGERED_AXIS_SUFFIX: Final = "ˢ"
+
+
+def _axis_suffix(dim: common.DimensionDefinition) -> str:
+    if not isinstance(dim, common.CartesianDimensionDefinition):
+        return ""
+    return _STAGGERED_AXIS_SUFFIX if dim.is_staggered() else _CARTESIAN_AXIS_SUFFIX
+
 
 #: Keyword of a dimension header entry: `dim <short name> = <full axis literal>;`.
 DIMENSION_HEADER_KEYWORD: Final = "dim"
@@ -170,22 +178,17 @@ DIMENSION_HEADER_KEYWORD: Final = "dim"
 
 def format_full_axis_literal(dim: common.DimensionDefinition) -> str:
     """The self-contained spelling of a dimension: tag, kind suffix and Cartesian axis suffix."""
-    axis_suffix = _CARTESIAN_AXIS_SUFFIX if dim.is_cartesian_axis else ""
-    return dim.tag + AXIS_KIND_SUFFIX[dim.kind] + axis_suffix
+    return dim.tag + AXIS_KIND_SUFFIX[dim.kind] + _axis_suffix(dim)
 
 
 def _module_depth(dim: common.DimensionDefinition) -> int:
-    # A staggered dimension is told apart by its base: its own module is always `common`.
-    return _module_depth(dim.base) if dim.base is not None else dim.module.count(".") + 1
+    return dim.module.count(".") + 1
 
 
 def _short_name(dim: common.DimensionDefinition, depth: int) -> str:
     """The qualname, prefixed by the last `depth` components of the module path."""
-    if dim.base is not None:
-        owner = dim.qualname.partition("[")[0]
-        return f"{owner}[{_short_name(dim.base, depth)}]"
     module_suffix = dim.module.split(".")[-depth:] if depth else []
-    return ".".join([*module_suffix, dim.qualname])
+    return ".".join([*module_suffix, dim.full_qualname])
 
 
 def short_dimension_names(
@@ -202,7 +205,7 @@ def short_dimension_names(
     Returns:
         The short name of each dimension that has one; deterministic for a given set of `dims`.
     """
-    unique = sorted(set(dims), key=lambda dim: (dim.tag, dim.kind.value, dim.is_cartesian_axis))
+    unique = sorted(set(dims), key=lambda dim: (dim.tag, dim.kind.value, _axis_suffix(dim)))
     depths = dict.fromkeys(unique, 0)
     while True:
         groups: dict[str, list[common.DimensionDefinition]] = {}

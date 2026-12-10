@@ -7,10 +7,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 """
-A redefined dimension is the same dimension: arguments built before the redefinition still work.
+A redefined dimension is an equal dimension: arguments built before the redefinition still work.
 
-A notebook cell re-run declares a dimension again with the same kind, so the declaration has the
-`DimensionDefinition` of the existing class and returns that class. Arguments built before the
+A notebook cell re-run declares a dimension again with the same kind: a new class, equal (and of
+equal hash) to the old one, since a dimension class compares by its definition. Arguments built before the
 re-run are accepted by operators declared after it, in embedded and compiled mode alike. The
 dimensions come from another module, `_redefinable_dims`, which is reloaded (the "re-run") after
 the arguments of the first run were built.
@@ -23,7 +23,6 @@ import numpy as np
 import pytest
 
 import gt4py.next as gtx
-from gt4py.next import common
 
 from . import _redefinable_dims as dims
 
@@ -33,9 +32,9 @@ old = dims
 old_classes = {name: getattr(old, name) for name in ("IDim", "KDim", "Vertex", "Edge", "V2EDim")}
 old_i = gtx.as_field([old_classes["IDim"]], np.ones(4))
 old_k = gtx.as_field([old_classes["KDim"]], np.ones(4))
-old_i_half = gtx.as_field([common.Staggered[old_classes["IDim"]]], np.ones(4))
+old_i_half = gtx.as_field([old_classes["IDim"].Staggered], np.ones(4))
 
-# --- the re-run: the same definitions, so the same classes; everything below is declared on them
+# --- the re-run: new classes with the same definitions; everything below is declared on them
 dims = importlib.reload(dims)
 IDim, KDim, Vertex, Edge, V2EDim = dims.IDim, dims.KDim, dims.Vertex, dims.Edge, dims.V2EDim
 V2E = gtx.FieldOffset(V2EDim.tag, source=Edge, target=(Vertex, V2EDim))
@@ -83,8 +82,8 @@ def pair_prog(p: Pair, out: gtx.Field[gtx.Dims[IDim], gtx.float64]):
 
 @gtx.field_operator
 def staggered(
-    x: gtx.Field[gtx.Dims[common.Staggered[IDim]], gtx.float64],
-) -> gtx.Field[gtx.Dims[common.Staggered[IDim]], gtx.float64]:
+    x: gtx.Field[gtx.Dims[IDim.Staggered], gtx.float64],
+) -> gtx.Field[gtx.Dims[IDim.Staggered], gtx.float64]:
     return x
 
 
@@ -107,10 +106,13 @@ BACKENDS = pytest.mark.parametrize(
 )
 
 
-def test_redefinition_is_the_same_dimension():
+def test_redefinition_is_an_equal_dimension():
     for name, old_class in old_classes.items():
-        assert getattr(dims, name) is old_class
-    assert common.Staggered[old_classes["IDim"]] is common.Staggered[IDim]
+        new_class = getattr(dims, name)
+        assert new_class is not old_class
+        assert new_class == old_class and hash(new_class) == hash(old_class)
+    assert old_classes["IDim"].Staggered == IDim.Staggered
+    assert old_classes["IDim"].Staggered.flip_staggered() is old_classes["IDim"]
     assert old_i.domain.dims == (IDim,)
 
 
@@ -162,7 +164,7 @@ def test_named_collection(backend):
 
 @BACKENDS
 def test_staggered(backend):
-    out = gtx.as_field([common.Staggered[IDim]], np.zeros(4))
+    out = gtx.as_field([IDim.Staggered], np.zeros(4))
     staggered.with_backend(backend)(old_i_half, out=out, offset_provider={})
     assert np.allclose(out.asnumpy(), 1.0)
 

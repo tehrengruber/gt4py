@@ -13,6 +13,7 @@ from __future__ import annotations
 import atexit
 import concurrent.futures
 import dataclasses
+import io
 import multiprocessing
 import os
 import pathlib
@@ -23,7 +24,7 @@ import warnings
 from typing import Any, Callable, Protocol, runtime_checkable
 
 from gt4py._core import definitions as core_defs
-from gt4py.next import config
+from gt4py.next import common, config
 from gt4py.next.otf import artifacts
 from gt4py.next.otf.compilation import cache as _cache, common as compilation_common
 
@@ -162,6 +163,19 @@ def _apply_config_overrides(overrides: dict[str, Any]) -> None:
         setattr(config, name, value)
 
 
+def _dumps_for_worker(obj: object) -> bytes:
+    """
+    Pickle `obj` for a worker, with each dimension class as its plain definition.
+
+    A dimension class pickles by reference, which a spawn worker cannot resolve if it was declared
+    in a notebook or REPL `__main__`. The plain definition compares equal to the class, so what the
+    worker builds from it (and returns) works in the parent too.
+    """
+    buffer = io.BytesIO()
+    common.PlainDefinitionPickler(buffer).dump(obj)
+    return buffer.getvalue()
+
+
 # Top-level (must be top-level for pickle).
 def _run_compilation_task_in_worker(
     executor_blob: bytes,
@@ -218,7 +232,7 @@ class ProcessRunner:
         executor_blob: bytes | None = None
         if reason is None:
             try:
-                executor_blob = pickle.dumps(task.executor)
+                executor_blob = _dumps_for_worker(task.executor)
             except Exception as error:  # pickling arbitrary object graphs raises arbitrary errors
                 reason = f"its executor is not picklable ({error!s})"
         if executor_blob is None:
@@ -230,7 +244,7 @@ class ProcessRunner:
             return _run_in_calling_thread(task)
 
         try:
-            compilable_blob = pickle.dumps(task.compilable)
+            compilable_blob = _dumps_for_worker(task.compilable)
         except Exception as error:  # pickling arbitrary object graphs raises arbitrary errors
             future: concurrent.futures.Future[artifacts.CompilationArtifact] = (
                 concurrent.futures.Future()

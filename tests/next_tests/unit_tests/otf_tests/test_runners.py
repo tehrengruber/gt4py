@@ -648,19 +648,31 @@ def test_default_runner_is_serial_in_worker_process():
         runners.reset_default_runner()
 
 
-def test_dimension_classes_are_pickled_as_definitions(monkeypatch):
+def test_dimension_classes_are_pickled_for_workers_as_definitions(monkeypatch):
     """A dimension from an interactive `__main__` (a notebook, the REPL) reaches a spawn worker."""
     main = types.ModuleType("__main__")  # a notebook / REPL `__main__`: no `__file__`
     monkeypatch.setitem(sys.modules, "__main__", main)
-    dim = common.DimensionMeta(
+    staggered = common.IndexType(
+        "Staggered",
+        (gtx.StaggeredIndex,),
+        {"__module__": "__main__", "__qualname__": "NotebookDim.Staggered", "__slots__": ()},
+    )
+    dim = common.IndexType(
         "NotebookDim",
         (gtx.CartesianIndex,),
-        {"__module__": "__main__", "__qualname__": "NotebookDim", "__slots__": ()},
+        {
+            "__module__": "__main__",
+            "__qualname__": "NotebookDim",
+            "__slots__": (),
+            "Staggered": staggered,
+        },
     )
-    blob = pickle.dumps([dim, common.Staggered[dim]])
+    with pytest.raises(pickle.PicklingError):
+        pickle.dumps(dim)  # by reference, and `__main__` does not have it
+    blob = runners._dumps_for_worker([dim, staggered])
 
-    # where `__main__` does not have the class: found by its definition, not by its name (a
-    # worker, where no class has the definition, synthesizes one)
-    loaded, staggered = pickle.loads(blob)
-    assert loaded is dim
-    assert staggered is common.Staggered[dim]
+    # plain definitions, equal to the classes
+    loaded, loaded_staggered = pickle.loads(blob)
+    assert type(loaded) is common.CartesianDimensionDefinition
+    assert loaded == dim and loaded_staggered == staggered
+    assert loaded.flip_staggered() == staggered

@@ -122,20 +122,23 @@ def test_extract_projector(expr, expected_expr):
         assert applied_projector == inlined_expr
 
 
-class IDim(gtx.CartesianIndex): ...
+class IDim(gtx.CartesianIndex):
+    class Staggered(gtx.StaggeredIndex): ...
 
 
 class JDim(gtx.CartesianIndex): ...
 
 
 def test_check_consistent_dimension_definitions_rejects_a_shared_tag():
-    definition = common.dimension_definition(IDim)
-    redefined = dataclasses.replace(definition, kind=common.DimensionKind.VERTICAL)
+    definition = common.plain_definition(IDim)
+    redefined = common.CartesianDimensionDefinition(
+        definition.module, definition.qualname, "vertical"
+    )
     misc.check_consistent_dimension_definitions(
-        [definition, definition, common.dimension_definition(JDim)]
+        [definition, definition, common.plain_definition(JDim)]
     )
     with pytest.raises(ValueError, match="share the tag"):
         misc.check_consistent_dimension_definitions([definition, redefined])
-    # a staggered dimension refers to its base, also where the base itself is absent
+    # a staggered dimension refers to its axis, also where the axis itself is absent
     with pytest.raises(ValueError, match=f"share the tag '{definition.tag}'"):
-        misc.check_consistent_dimension_definitions([common.flip_staggered(definition), redefined])
+        misc.check_consistent_dimension_definitions([definition.flip_staggered(), redefined])

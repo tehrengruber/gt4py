@@ -25,7 +25,8 @@ from gt4py.next.program_processors.runners.dace.transformations import auto_opti
 from . import util
 
 
-class IDim(gtx_common.CartesianIndex): ...
+class IDim(gtx_common.CartesianIndex):
+    class Staggered(gtx_common.StaggeredIndex): ...
 
 
 class JDim(gtx_common.CartesianIndex): ...
@@ -180,11 +181,18 @@ def test_map_order_unit_strides_kind_2():
     assert original_map_order == new_map_order
 
 
-@pytest.mark.parametrize("dim", [IDim, KDim, X_Y, i_, gtx_common.Staggered[IDim]])
+@pytest.mark.parametrize("dim", [IDim, KDim, X_Y, i_, IDim.Staggered])
 def test_get_dimension_tag_from_map_variable(dim):
     map_variable = gtx_dace_lowering.get_map_variable(dim)
     tag = gtx_dace_lowering.get_dimension_tag_from_map_variable(map_variable, dim.kind)
-    assert tag == gtx_common.as_non_staggered(dim).tag
+    assert (
+        tag
+        == (
+            dim.as_non_staggered()
+            if isinstance(dim, gtx_common.CartesianDimensionDefinition)
+            else dim
+        ).tag
+    )
 
 
 def test_map_order_unit_strides_kind_blocked_dimension():

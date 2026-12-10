@@ -659,7 +659,7 @@ def get_param_size(param_type: ts.TypeSpec, sizes: dict[gtx.Dimension, int]) -> 
     match param_type:
         case ts.FieldType(dims=dims):
             return int(
-                np.prod([sizes[dim] for dim in sizes if common.dimension_definition(dim) in dims])
+                np.prod([sizes[dim] for dim in sizes if common.plain_definition(dim) in dims])
             )
         case ts.ScalarType(shape=shape):
             return int(np.prod(shape)) if shape else 1

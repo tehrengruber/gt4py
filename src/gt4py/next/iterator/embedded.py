@@ -122,8 +122,8 @@ class StridedConnectivityField(common.Connectivity):
 
     def __gt_type__(self) -> common.NeighborConnectivityType:
         return common.NeighborConnectivityType(
-            domain=tuple(common.dimension_definitions(self.domain_dims)),
-            codomain=common.dimension_definition(self.codomain_dim),
+            domain=tuple(self.domain_dims),
+            codomain=self.codomain_dim,
             max_neighbors=self._max_neighbors,
             skip_value=self.skip_value,
             dtype=self.dtype,
@@ -853,7 +853,7 @@ def _get_sparse_dimensions(axes: Sequence[common.Dimension]) -> list[common.Dime
     return [
         axis
         for axis in axes
-        if isinstance(axis, common.DimensionMeta) and axis.kind == common.DimensionKind.LOCAL
+        if isinstance(axis, common.DimensionDefinition) and axis.kind == common.DimensionKind.LOCAL
     ]
 
 
@@ -909,24 +909,41 @@ class NDArrayLocatedFieldWrapper(MutableLocatedField):
 
     def _translate_named_indices(
         self, _named_indices: NamedFieldIndices
-    ) -> common.CanonicalAbsoluteIndexSequence:
+    ) -> common.AnyIndexSequence:
         named_indices: Mapping[common.Dimension, FieldIndex | SparsePositionEntry] = {
             d: _named_indices[d.tag] for d in self._ndarrayfield.__gt_domain__.dims
         }
-        domain_slice: list[common.IndexRange | common.Index] = []
-        for d, v in named_indices.items():
-            if isinstance(v, range):
-                domain_slice.append(common.IndexRange(d, common.UnitRange(v.start, v.stop)))
-            elif isinstance(v, list):
-                assert len(v) == 1  # only 1 sparse dimension is supported
-                assert common.is_int_index(
-                    v[0]
-                )  # derefing a concrete element in a sparse field, not a slice
-                domain_slice.append(d(v[0]))
-            else:
+        domain = self._ndarrayfield.__gt_domain__
+        if all(isinstance(d, common.IndexType) for d in domain.dims):
+            absolute: list[common.IndexRange | common.Index] = []
+            for d, v in named_indices.items():
+                if isinstance(v, range):
+                    absolute.append(common.IndexRange(d, common.UnitRange(v.start, v.stop)))
+                    continue
+                if isinstance(v, list):
+                    assert len(v) == 1  # only 1 sparse dimension is supported
+                    v = v[0]  # derefing a concrete element in a sparse field, not a slice
                 assert common.is_int_index(v)
-                domain_slice.append(d(v))
-        return tuple(domain_slice)
+                absolute.append(d(v))
+            return tuple(absolute)
+        # NOTE: a plain definition (e.g. a dimension of a temporary of the roundtrip backend) is
+        # not a class and makes no index: relative to the field's (finite) ranges instead.
+        relative: list[int | slice] = []
+        for v, rng in zip(named_indices.values(), domain.ranges, strict=True):
+            if isinstance(v, range):
+                if v.start < rng.start or v.stop > rng.stop:
+                    raise IndexError(f"Range {v} is out of bounds for the range {rng}.")
+                relative.append(slice(v.start - rng.start, v.stop - rng.start))
+                continue
+            if isinstance(v, list):
+                assert len(v) == 1  # only 1 sparse dimension is supported
+                v = v[0]  # derefing a concrete element in a sparse field, not a slice
+            assert common.is_int_index(v)
+            if v not in rng:
+                raise IndexError(f"Index {v} is out of bounds for the range {rng}.")
+            # an infinite range (an `IndexField`) has no start to be relative to: absolute
+            relative.append(int(v) if not common.UnitRange.is_finite(rng) else int(v) - rng.start)
+        return tuple(relative)
 
     def field_getitem(self, named_indices: NamedFieldIndices) -> Any:
         return self._ndarrayfield[self._translate_named_indices(named_indices)].as_scalar()
@@ -953,7 +970,7 @@ class NDArrayLocatedFieldWrapper(MutableLocatedField):
 
 
 def _is_field_axis(axis: Axis) -> TypeGuard[FieldAxis]:
-    return isinstance(axis, common.DimensionMeta)
+    return isinstance(axis, common.DimensionDefinition)
 
 
 def _is_tuple_axis(axis: Axis) -> TypeGuard[TupleAxis]:
@@ -1091,6 +1108,10 @@ class IndexField(common.Field):
         raise NotImplementedError()
 
     def restrict(self, item: common.AnyIndexSpec) -> Self:
+        if isinstance(item, tuple) and len(item) == 1 and common.is_int_index(item[0]):
+            # an absolute position on a plain definition, which makes no `Index`, see
+            # `NDArrayLocatedFieldWrapper._translate_named_indices`
+            return self.__class__(self._dimension, int(item[0]))
         if isinstance(item, Sequence) and all(isinstance(e, common.Index) for e in item):
             assert len(item) == 1
             assert isinstance(item[0], common.Index)  # for mypy errors on multiple lines below
@@ -1712,7 +1733,7 @@ def _fieldspec_list_to_value(
 ) -> tuple[common.Domain, ts.TypeSpec]:
     """Translate the list element type into the domain."""
     if isinstance(type_, ts.ListType):
-        if type_.offset_type == common.dimension_definition(_ConstListDim):
+        if type_.offset_type == _ConstListDim:
             return domain.insert(
                 len(domain), common.index_range((_ConstListDim, 1))
             ), type_.element_type
@@ -1725,7 +1746,7 @@ def _fieldspec_list_to_value(
             # NOTE: the type carries a definition; the embedded field needs the class, which the
             # connectivity (a runtime object) has.
             local_dim = connectivity.domain.dims[1]
-            assert common.dimension_definition(local_dim) == offset_type
+            assert local_dim == offset_type
             return domain.insert(
                 len(domain),
                 common.index_range((local_dim, connectivity.__gt_type__().max_neighbors)),

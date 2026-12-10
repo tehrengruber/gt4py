@@ -9,6 +9,11 @@ tags: []
 - **Created**: 2026-07-08
 - **Updated**: 2026-12-02
 
+> **Prototype (dimension class is its definition): superseded.** The staggered partner is
+> declared as a nested class, `class K(CartesianIndex): class Staggered(StaggeredIndex): ...`,
+> with the ordinary tag `module:K.Staggered`. `Staggered[K]`, its parametrized tag and the
+> class registry are gone. Staggering is opt-in per axis.
+
 > The *encoding* of this record is superseded by
 > [ADR 0030](0030-Dimensions_As_Nominal_Types.md): a staggered dimension is the
 > real, registered class `Staggered[D]`, not a name prefix. The semantics below --

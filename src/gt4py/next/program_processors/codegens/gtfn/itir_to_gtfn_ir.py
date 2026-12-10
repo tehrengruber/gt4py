@@ -120,10 +120,15 @@ def _collect_tag_definitions(
     staggered_aliases: dict[str, TagDefinition] = {}
     for dim in dims:
         tag_def = _dimension_tag(dim, grid_type)
-        if tag_def.alias is None and dim.base is not None:
-            # a staggered dimension is an alias of its base, which has to be defined as well
-            base_name = common.codegen_name(dim.base.tag)
-            dimension_tags.setdefault(dim.base.tag, TagDefinition(name=Sym(id=base_name)))
+        if (
+            tag_def.alias is None
+            and isinstance(dim, common.CartesianDimensionDefinition)
+            and dim.is_staggered()
+        ):
+            # a staggered dimension is an alias of its axis, which has to be defined as well
+            axis = dim.flip_staggered()
+            base_name = common.codegen_name(axis.tag)
+            dimension_tags.setdefault(axis.tag, TagDefinition(name=Sym(id=base_name)))
             staggered_aliases[dim.tag] = TagDefinition(
                 name=tag_def.name, alias=SymRef(id=base_name)
             )

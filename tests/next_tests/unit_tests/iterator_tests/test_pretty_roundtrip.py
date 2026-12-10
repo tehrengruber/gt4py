@@ -31,7 +31,8 @@ class I(gtx.CartesianIndex): ...
 class J(gtx.CartesianIndex): ...
 
 
-class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL): ...
+class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL):
+    class Staggered(gtx.StaggeredIndex): ...
 
 
 class Vertex(gtx.Index): ...
@@ -49,7 +50,9 @@ def _definition(
     kind: common.DimensionKind = common.DimensionKind.VERTICAL,
     is_cartesian_axis: bool = True,
 ) -> common.DimensionDefinition:
-    return common.DimensionDefinition(module, qualname, kind, is_cartesian_axis)
+    if is_cartesian_axis:
+        return common.CartesianDimensionDefinition(module, qualname, kind)
+    return common.DimensionDefinition(module, qualname, kind)
 
 
 def _axes(*dims: common.DimensionDefinition | type) -> ir.FunCall:
@@ -57,9 +60,7 @@ def _axes(*dims: common.DimensionDefinition | type) -> ir.FunCall:
 
 
 def _staggered(base: common.DimensionDefinition) -> common.DimensionDefinition:
-    return common.DimensionDefinition.from_tag(
-        f"gt4py.next.common.dimensions:Staggered[{base.tag}]", base.kind, is_cartesian_axis=True
-    )
+    return base.flip_staggered()
 
 
 _LONG_NAME = (
@@ -110,7 +111,7 @@ ROUNDTRIP_CASES = [
     pytest.param(im.make_tuple("x", "y"), id="make_tuple"),
     pytest.param(ir.AxisLiteral(dim=I), id="axis_literal"),
     pytest.param(ir.AxisLiteral(dim=Vertex), id="axis_literal_location"),
-    pytest.param(ir.AxisLiteral(dim=common.Staggered[KDim]), id="axis_literal_staggered"),
+    pytest.param(ir.AxisLiteral(dim=KDim.Staggered), id="axis_literal_staggered"),
     pytest.param(
         ir.AxisLiteral(
             dim=common.DimensionDefinition(
@@ -162,7 +163,7 @@ ROUNDTRIP_CASES = [
         id="non_ascii_identifiers",
     ),
     pytest.param(
-        im.domain(common.GridType.CARTESIAN, {I: (0, 1), common.Staggered[KDim]: ("x", "y")}),
+        im.domain(common.GridType.CARTESIAN, {I: (0, 1), KDim.Staggered: ("x", "y")}),
         id="cartesian_domain_with_dimensions",
     ),
     pytest.param(im.named_range(ir.AxisLiteral(dim=I), "x", "y"), id="named_range"),

@@ -110,8 +110,9 @@ class _LiftScanShifts(eve.NodeTranslator):
                 if not (
                     isinstance(axis, ir.CartesianOffset)
                     and axis.domain.kind == common.DimensionKind.VERTICAL
-                    and common.as_non_staggered(axis.domain.dim)
-                    == common.as_non_staggered(axis.codomain.dim)
+                    and isinstance(axis.domain.dim, common.CartesianDimensionDefinition)
+                    and isinstance(axis.codomain.dim, common.CartesianDimensionDefinition)
+                    and axis.domain.dim.as_non_staggered() == axis.codomain.dim.as_non_staggered()
                     and isinstance(distance, ir.OffsetLiteral)
                     and isinstance(distance.value, int)
                 ):

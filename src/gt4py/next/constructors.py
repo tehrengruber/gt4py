@@ -175,7 +175,7 @@ class FieldConstructor:
     ) -> nd_array_field.NdArrayField:
         """Create a `Field` from an array-like object. See :func:`as_field` for details."""
         if isinstance(domain, Sequence) and all(
-            isinstance(dim, common.DimensionMeta) for dim in domain
+            isinstance(dim, common.DimensionDefinition) for dim in domain
         ):
             domain = cast(Sequence[common.Dimension], domain)
             if len(domain) != data.ndim:

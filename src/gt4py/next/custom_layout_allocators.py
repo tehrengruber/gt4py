@@ -229,8 +229,8 @@ def unit_stride_dimension(
     Args:
         layout_mapper: The layout mapper of an allocator, see `get_layout_mapper()`,
             or `None` if the layout is unknown.
-        dims: The dimensions of a field (classes or definitions), in the order given
-            by its type. The layout mapper is always called with the classes.
+        dims: The dimensions of a field (classes or plain definitions, equal to them), in
+            the order given by its type.
 
     Returns:
         The innermost dimension of the layout of `dims`, or `None` if `dims` is
@@ -241,12 +241,7 @@ def unit_stride_dimension(
     """
     if layout_mapper is None or not dims:
         return None
-    layout_map = layout_mapper(
-        [
-            common.synthesize_dimension(dim) if isinstance(dim, common.DimensionDefinition) else dim
-            for dim in dims
-        ]
-    )
+    layout_map = layout_mapper(list(dims))
     if len(layout_map) != len(dims) or not core_allocators.is_valid_layout_map(layout_map):
         raise ValueError(
             f"Layout mapper '{layout_mapper}' returned an invalid layout map {tuple(layout_map)}"

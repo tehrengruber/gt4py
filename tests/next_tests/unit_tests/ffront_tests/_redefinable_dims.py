@@ -11,7 +11,8 @@
 import gt4py.next as gtx
 
 
-class IDim(gtx.CartesianIndex): ...
+class IDim(gtx.CartesianIndex):
+    class Staggered(gtx.StaggeredIndex): ...
 
 
 class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL): ...

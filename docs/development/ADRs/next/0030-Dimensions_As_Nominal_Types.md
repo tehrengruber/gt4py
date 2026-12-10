@@ -9,6 +9,16 @@ tags: []
 - **Created**: 2026-09-18
 - **Updated**: 2026-12-09
 
+> **Prototype (dimension class is its definition): superseded.** The staggered partner is
+> declared as a nested class, `class K(CartesianIndex): class Staggered(StaggeredIndex): ...`,
+> with the ordinary tag `module:K.Staggered`. `Staggered[K]`, its parametrized tag and the
+> class registry are gone. Staggering is opt-in per axis. A dimension class *is* its definition:
+> its metaclass `IndexType` subclasses `DimensionDefinition`, classes and plain definitions compare
+> and hash by fields (module, qualname, kind, is_cartesian_axis), the toolchain takes classes as
+> they are (no `dimension_definition` conversion, no class synthesis), a re-declared class is a new
+> class equal to the old one, and classes pickle by reference except at the compile-worker boundary
+> (`PlainDefinitionPickler`).
+
 A concrete dimension becomes a **class**, and an index along it an **instance** of
 that class — the shape `enum.Enum` uses, where the class is the collection and
 the instances are its members:

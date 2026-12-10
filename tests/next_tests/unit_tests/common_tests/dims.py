@@ -9,22 +9,25 @@
 """Dimensions and parametrization data shared by the tests of the `common` package."""
 
 from gt4py.next import common
-from gt4py.next.common import CartesianIndex, DimensionKind, Index
+from gt4py.next.common import CartesianIndex, DimensionKind, Index, StaggeredIndex
 
 
-class IDim(CartesianIndex): ...
+class IDim(CartesianIndex):
+    class Staggered(StaggeredIndex): ...
 
 
-class JDim(CartesianIndex): ...
+class JDim(CartesianIndex):
+    class Staggered(StaggeredIndex): ...
 
 
-class KDim(CartesianIndex, kind=DimensionKind.VERTICAL): ...
+class KDim(CartesianIndex, kind=DimensionKind.VERTICAL):
+    class Staggered(StaggeredIndex): ...
 
 
 class ECDim(Index): ...
 
 
-IHalfDim = common.flip_staggered(IDim)
+IHalfDim = IDim.flip_staggered()
 
 
 #: `(dim, offset, expected codomain, expected index offset)` of Cartesian shifts.

@@ -26,7 +26,8 @@ class J(gtx.CartesianIndex): ...
 class IDim(gtx.CartesianIndex): ...
 
 
-class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL): ...
+class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL):
+    class Staggered(gtx.StaggeredIndex): ...
 
 
 def test_symref():
@@ -313,18 +314,18 @@ def test_non_ascii_names(testee, expected):
 
 
 def test_staggered_axis_literal():
-    testee = f"{common.Staggered[KDim].tag}ᵥᵃ"
-    assert pparse(testee) == ir.AxisLiteral(dim=common.Staggered[KDim])
+    testee = f"{KDim.Staggered.tag}ᵥˢ"
+    assert pparse(testee) == ir.AxisLiteral(dim=KDim.Staggered)
 
 
 def test_short_dimension_names_from_the_header():
     testee = f"""
         dim IDim = {IDim.tag}ₕᵃ;
-        dim Staggered[KDim] = {common.Staggered[KDim].tag}ᵥᵃ;
-        c⟨ IDimₕ: [0, 1[, Staggered[KDim]ᵥ: [0, 2[ ⟩
+        dim KDim.Staggered = {KDim.Staggered.tag}ᵥˢ;
+        c⟨ IDimₕ: [0, 1[, KDim.Staggeredᵥ: [0, 2[ ⟩
     """
     assert pparse(testee) == im.domain(
-        common.GridType.CARTESIAN, {IDim: (0, 1), common.Staggered[KDim]: (0, 2)}
+        common.GridType.CARTESIAN, {IDim: (0, 1), KDim.Staggered: (0, 2)}
     )
 
 

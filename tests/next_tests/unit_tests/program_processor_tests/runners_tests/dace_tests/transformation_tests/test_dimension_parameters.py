@@ -32,7 +32,7 @@ _K_VAR = gtx_dace_lowering.get_map_variable(KDim)
 
 @pytest.mark.parametrize(
     "param",
-    [IDim, gtx_common.dimension_definition(IDim), _I_VAR],
+    [IDim, gtx_common.plain_definition(IDim), _I_VAR],
     ids=["class", "definition", "map_variable"],
 )
 def test_loop_blocking_parameter(param):
@@ -47,7 +47,7 @@ def test_loop_blocking_parameter(param):
 
 @pytest.mark.parametrize(
     "param",
-    [KDim, gtx_common.dimension_definition(KDim), _K_VAR],
+    [KDim, gtx_common.plain_definition(KDim), _K_VAR],
     ids=["class", "definition", "map_variable"],
 )
 def test_map_iteration_order_parameter(param):
