@@ -80,7 +80,7 @@ def test_load_module_caches_by_debug_flag(debug_order, monkeypatch):
 def _declare(module: str, kind=common.DimensionKind.HORIZONTAL) -> common.Dimension:
     """Declare a dimension `K` whose module does not need to exist."""
     namespace = {"__name__": module, "gtx": gtx}
-    exec(f"class K(gtx.CartesianIndex, kind=gtx.DimensionKind.{kind.name}): ...", namespace)
+    exec(f"class K.at(gtx.CartesianIndex, kind=gtx.DimensionKind.{kind.name}): ...", namespace)
     return namespace["K"]
 
 

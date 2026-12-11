@@ -261,7 +261,7 @@ class FieldOperatorLowering(eve.PreserveLocationVisitor, eve.NodeTranslator):
 
     def visit_Subscript(self, node: foast.Subscript, **kwargs: Any) -> itir.Expr:
         if isinstance(node.index.type, ts.IndexType):
-            # `field[LocalDim(42)]`
+            # `field[LocalDim.at(42)]`
             assert isinstance(node.index, foast.Call)
             assert isinstance(node.index.args[0], foast.Constant)
             return im.as_fieldop_deref_list_get(

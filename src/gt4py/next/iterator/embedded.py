@@ -909,41 +909,21 @@ class NDArrayLocatedFieldWrapper(MutableLocatedField):
 
     def _translate_named_indices(
         self, _named_indices: NamedFieldIndices
-    ) -> common.AnyIndexSequence:
+    ) -> common.CanonicalAbsoluteIndexSequence:
         named_indices: Mapping[common.Dimension, FieldIndex | SparsePositionEntry] = {
             d: _named_indices[d.tag] for d in self._ndarrayfield.__gt_domain__.dims
         }
-        domain = self._ndarrayfield.__gt_domain__
-        if all(isinstance(d, common.IndexType) for d in domain.dims):
-            absolute: list[common.IndexRange | common.Index] = []
-            for d, v in named_indices.items():
-                if isinstance(v, range):
-                    absolute.append(common.IndexRange(d, common.UnitRange(v.start, v.stop)))
-                    continue
-                if isinstance(v, list):
-                    assert len(v) == 1  # only 1 sparse dimension is supported
-                    v = v[0]  # derefing a concrete element in a sparse field, not a slice
-                assert common.is_int_index(v)
-                absolute.append(d(v))
-            return tuple(absolute)
-        # NOTE: a plain definition (e.g. a dimension of a temporary of the roundtrip backend) is
-        # not a class and makes no index: relative to the field's (finite) ranges instead.
-        relative: list[int | slice] = []
-        for v, rng in zip(named_indices.values(), domain.ranges, strict=True):
+        domain_slice: list[common.IndexRange | common.IndexPoint] = []
+        for d, v in named_indices.items():
             if isinstance(v, range):
-                if v.start < rng.start or v.stop > rng.stop:
-                    raise IndexError(f"Range {v} is out of bounds for the range {rng}.")
-                relative.append(slice(v.start - rng.start, v.stop - rng.start))
+                domain_slice.append(common.IndexRange(d, common.UnitRange(v.start, v.stop)))
                 continue
             if isinstance(v, list):
                 assert len(v) == 1  # only 1 sparse dimension is supported
                 v = v[0]  # derefing a concrete element in a sparse field, not a slice
             assert common.is_int_index(v)
-            if v not in rng:
-                raise IndexError(f"Index {v} is out of bounds for the range {rng}.")
-            # an infinite range (an `IndexField`) has no start to be relative to: absolute
-            relative.append(int(v) if not common.UnitRange.is_finite(rng) else int(v) - rng.start)
-        return tuple(relative)
+            domain_slice.append(d.at(v))
+        return tuple(domain_slice)
 
     def field_getitem(self, named_indices: NamedFieldIndices) -> Any:
         return self._ndarrayfield[self._translate_named_indices(named_indices)].as_scalar()
@@ -1108,13 +1088,9 @@ class IndexField(common.Field):
         raise NotImplementedError()
 
     def restrict(self, item: common.AnyIndexSpec) -> Self:
-        if isinstance(item, tuple) and len(item) == 1 and common.is_int_index(item[0]):
-            # an absolute position on a plain definition, which makes no `Index`, see
-            # `NDArrayLocatedFieldWrapper._translate_named_indices`
-            return self.__class__(self._dimension, int(item[0]))
-        if isinstance(item, Sequence) and all(isinstance(e, common.Index) for e in item):
+        if isinstance(item, Sequence) and all(isinstance(e, common.IndexPoint) for e in item):
             assert len(item) == 1
-            assert isinstance(item[0], common.Index)  # for mypy errors on multiple lines below
+            assert isinstance(item[0], common.IndexPoint)  # for mypy errors on multiple lines below
             d, r = item[0].dim, item[0].value
             assert d == self._dimension
             assert isinstance(r, core_defs.INTEGRAL_TYPES)

@@ -56,11 +56,11 @@ class KV(common.CartesianIndex, kind=common.DimensionKind.VERTICAL): ...
     [
         ([(I, (2, 5))], 1, []),
         ([(I, (2, 5))], slice(1, 2), [(I, (3, 4))]),
-        ([(I, (2, 5))], I(2), []),
+        ([(I, (2, 5))], I.at(2), []),
         ([(I, (2, 5))], I.at(2, 3), [(I, (2, 3))]),
         ([(I, (-2, 3))], 1, []),
         ([(I, (-2, 3))], slice(1, 2), [(I, (-1, 0))]),
-        ([(I, (-2, 3))], I(1), []),
+        ([(I, (-2, 3))], I.at(1), []),
         ([(I, (-2, 3))], I.at(2, 3), [(I, (2, 3))]),
         ([(I, (-2, 3))], -5, []),
         ([(I, (-2, 3))], -6, IndexError),
@@ -70,9 +70,9 @@ class KV(common.CartesianIndex, kind=common.DimensionKind.VERTICAL): ...
         ([(I, (-2, 3))], 5, IndexError),
         ([(I, (-2, 3))], slice(4, 5), [(I, (2, 3))]),
         ([(I, (-2, 3))], slice(5, 6), IndexError),
-        ([(I, (-2, 3))], I(-3), IndexError),
+        ([(I, (-2, 3))], I.at(-3), IndexError),
         ([(I, (-2, 3))], I.at(-3, -2), IndexError),
-        ([(I, (-2, 3))], I(3), IndexError),
+        ([(I, (-2, 3))], I.at(3), IndexError),
         ([(I, (-2, 3))], I.at(3, 4), IndexError),
         # an open bound extends to the domain's own bound
         ([(I, (2, 5))], I.at(3, None), [(I, (3, 5))]),
@@ -89,13 +89,13 @@ class KV(common.CartesianIndex, kind=common.DimensionKind.VERTICAL): ...
             slice(2, 3),
             [(I, (4, 5)), (J, (3, 6)), (K, (4, 7))],
         ),
-        ([(I, (2, 5)), (J, (3, 6)), (K, (4, 7))], I(2), [(J, (3, 6)), (K, (4, 7))]),
+        ([(I, (2, 5)), (J, (3, 6)), (K, (4, 7))], I.at(2), [(J, (3, 6)), (K, (4, 7))]),
         (
             [(I, (2, 5)), (J, (3, 6)), (K, (4, 7))],
             I.at(2, 3),
             [(I, (2, 3)), (J, (3, 6)), (K, (4, 7))],
         ),
-        ([(I, (2, 5)), (J, (3, 6)), (K, (4, 7))], J(3), [(I, (2, 5)), (K, (4, 7))]),
+        ([(I, (2, 5)), (J, (3, 6)), (K, (4, 7))], J.at(3), [(I, (2, 5)), (K, (4, 7))]),
         (
             [(I, (2, 5)), (J, (3, 6)), (K, (4, 7))],
             J.at(4, 5),
@@ -103,12 +103,12 @@ class KV(common.CartesianIndex, kind=common.DimensionKind.VERTICAL): ...
         ),
         (
             [(I, (2, 5)), (J, (3, 6)), (K, (4, 7))],
-            (J(3), I(2)),
+            (J.at(3), I.at(2)),
             [(K, (4, 7))],
         ),
         (
             [(I, (2, 5)), (J, (3, 6)), (K, (4, 7))],
-            (J.at(4, 5), I(2)),
+            (J.at(4, 5), I.at(2)),
             [(J, (4, 5)), (K, (4, 7))],
         ),
         (
@@ -149,7 +149,7 @@ def test_iterate_domain():
     ref = []
     for i in domain[I].value:
         for j in domain[J].value:
-            ref.append((I(i), J(j)))
+            ref.append((I.at(i), J.at(j)))
 
     testee = list(iterate_domain(domain))
 
@@ -159,21 +159,21 @@ def test_iterate_domain():
 @pytest.mark.parametrize(
     "slices, expected",
     [
-        [slice(I(3), I(4)), (I.at(3, 4),)],
+        [slice(I.at(3), I.at(4)), (I.at(3, 4),)],
         [
-            (slice(J(3), J(6)), slice(I(3), I(5))),
+            (slice(J.at(3), J.at(6)), slice(I.at(3), I.at(5))),
             (J.at(3, 6), I.at(3, 5)),
         ],
-        [slice(I(1), None), (I.at(1, None),)],
-        [slice(None, K(8)), (K.at(None, 8),)],
-        [slice(I(1), I(3), 1), (I.at(1, 3),)],
-        [(I(2), slice(J(3), J(6))), (I(2), J.at(3, 6))],
+        [slice(I.at(1), None), (I.at(1, None),)],
+        [slice(None, K.at(8)), (K.at(None, 8),)],
+        [slice(I.at(1), I.at(3), 1), (I.at(1, 3),)],
+        [(I.at(2), slice(J.at(3), J.at(6))), (I.at(2), J.at(3, 6))],
         [(slice(1, 2), slice(2, 3)), (slice(1, 2), slice(2, 3))],  # relative: unchanged
-        [slice(I(1), J(7)), (IndexError, "mismatch between 'I' and 'J'")],
-        [slice(I(1), I(7), 2), (IndexError, "step")],
-        [slice(I(1), 7), (IndexError, "both bounds must be indices")],
-        [(slice(I(1), I(7)), 2), (IndexError, "Cannot mix relative index")],
-        [(slice(I(1), I(3)), slice(0, 2)), (IndexError, "Cannot mix relative index")],
+        [slice(I.at(1), J.at(7)), (IndexError, "mismatch between 'I' and 'J'")],
+        [slice(I.at(1), I.at(7), 2), (IndexError, "step")],
+        [slice(I.at(1), 7), (IndexError, "both bounds must be indices")],
+        [(slice(I.at(1), I.at(7)), 2), (IndexError, "Cannot mix relative index")],
+        [(slice(I.at(1), I.at(3)), slice(0, 2)), (IndexError, "Cannot mix relative index")],
     ],
 )
 def test_slicing(slices, expected):

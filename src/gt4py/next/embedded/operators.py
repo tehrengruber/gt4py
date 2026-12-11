@@ -76,10 +76,10 @@ class ScanOperator(EmbeddedOperator[xtyping.MaybeNestedInTuple[core_defs.ScalarT
             like=field_utils.first_buffer(*(arguments.extract(arg) for arg in all_args)),
         )
 
-        def scan_loop(hpos: Sequence[common.Index]) -> None:
+        def scan_loop(hpos: Sequence[common.IndexPoint]) -> None:
             acc: xtyping.MaybeNestedInTuple[core_defs.ScalarT] = self.init
             for k in scan_range.value if self.forward else reversed(scan_range.value):
-                pos = (*hpos, scan_axis(k))
+                pos = (*hpos, scan_axis.at(k))
                 new_args = [_tuple_at(pos, arg) for arg in args]
                 new_kwargs = {k: _tuple_at(pos, v) for k, v in kwargs.items()}
                 acc = self.fun(acc, *new_args, **new_kwargs)  # type: ignore[arg-type] # need to express that the first argument is the same type as the return
@@ -200,7 +200,7 @@ def _is_maybe_nested_in_tuple_of_scalars(
 
 
 def _tuple_assign_value(
-    pos: Sequence[common.Index],
+    pos: Sequence[common.IndexPoint],
     target: xtyping.MaybeNestedInTuple[common.MutableField],
     source: xtyping.MaybeNestedInTuple[array_ops.NDValue],
 ) -> None:
@@ -212,7 +212,7 @@ def _tuple_assign_value(
 
 
 def _tuple_at(
-    pos: Sequence[common.Index],
+    pos: Sequence[common.IndexPoint],
     field: xtyping.MaybeNestedInTuple[common.Field | array_ops.NDValue],
 ) -> array_ops.NDValue | tuple[array_ops.NDValue | tuple, ...]:
     @named_collections.tree_map_named_collection

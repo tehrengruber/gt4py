@@ -238,8 +238,8 @@ def test_jax_jit_premap_with_unsupported_connectivity_is_not_wrong():
         # closed over by the trace
         (lambda: jax.jit(lambda f: f.premap(conn_a))(field), lambda: field.premap(conn_a)),
         (
-            lambda: jax.jit(lambda f: f.premap(conn_2d[E2V(1)]))(field),
-            lambda: field.premap(conn_2d[E2V(1)]),
+            lambda: jax.jit(lambda f: f.premap(conn_2d[E2V.at(1)]))(field),
+            lambda: field.premap(conn_2d[E2V.at(1)]),
         ),
         # built from another tracer, directly and behind a pytree boundary
         (
@@ -394,7 +394,7 @@ def test_jax_jit_premap_with_restricted_connectivity_argument():
     field_domain = common.domain({V: (0, 4)})
 
     def premap_first_neighbor(field, conn):
-        return field.premap(conn[E2V(0)])
+        return field.premap(conn[E2V.at(0)])
 
     expected = premap_first_neighbor(
         common._field(np.arange(4, dtype=np.float64), domain=field_domain),
@@ -693,7 +693,7 @@ def test_jax_jit_as_scalar_of_traced_field():
 
     field = common._field(jax.numpy.arange(3.0), domain=common.domain({I: 3}))
 
-    result = jax.jit(lambda f: f[I(2)].as_scalar() * 2.0)(field)
+    result = jax.jit(lambda f: f[I.at(2)].as_scalar() * 2.0)(field)
 
     assert float(result) == 4.0
 

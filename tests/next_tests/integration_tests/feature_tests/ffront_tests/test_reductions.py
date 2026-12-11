@@ -536,7 +536,12 @@ def test_local_index_premapped_field(request, unstructured_case):
     @gtx.field_operator
     def testee(inp: gtx.Field[[Edge], int32]) -> gtx.Field[[Vertex], int32]:
         shifted = inp(V2E)
-        return shifted[V2EDim(0)] + shifted[V2EDim(1)] + shifted[V2EDim(2)] + shifted[V2EDim(3)]
+        return (
+            shifted[V2EDim.at(0)]
+            + shifted[V2EDim.at(1)]
+            + shifted[V2EDim.at(2)]
+            + shifted[V2EDim.at(3)]
+        )
 
     inp = cases.allocate(unstructured_case, testee, "inp")()
 

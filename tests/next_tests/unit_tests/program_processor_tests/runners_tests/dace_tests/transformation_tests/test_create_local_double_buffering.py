@@ -282,7 +282,7 @@ def _make_war_hazard_sdfg() -> tuple[
 
     - The **writer** branch produces the new value of ``G`` into the buffer
       ``tmp``, which is written back to ``G`` after the Map:
-      ``G(i) = 2.0 * A(i)``.
+      ``G(i) = 2.0 * A.at(i)``.
     - The **reader** branch reads the (old) value of ``G`` and forwards it,
       incremented, to the output ``O``: ``O(i) = G(i) + 1.0``.
     - An **incompatible inout** branch copies ``F(i)`` to ``F(i + 10)``.
@@ -354,7 +354,7 @@ def test_local_double_buffering_war_hazard():
     """Double buffering must fire after buffer elimination inlines a write
     that races with an independent read inside the same Map.
 
-    The SDFG computes `O(i) = G(i) + 1.0` and `G(i) = 2.0 * A(i)`. After
+    The SDFG computes `O(i) = G(i) + 1.0` and `G(i) = 2.0 * A.at(i)`. After
     `GT4PyMapBufferElimination` inlines the write-back to `G` into the Map,
     `G` becomes both read and written inside the Map body. Without double
     buffering the reader may observe the newly written value instead of the

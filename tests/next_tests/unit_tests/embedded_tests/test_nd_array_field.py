@@ -1827,7 +1827,7 @@ def test_get_slices_with_named_index():
     field_domain = common.Domain(
         dims=(I, J, K), ranges=(UnitRange(0, 10), UnitRange(0, 10), UnitRange(0, 10))
     )
-    named_index = (I.at(0, 10), J(2), K(3))
+    named_index = (I.at(0, 10), J.at(2), K.at(3))
     slices = _get_slices_from_domain_slice(field_domain, named_index)
     assert slices == (slice(0, 10, None), 2, 3)
 
@@ -1836,7 +1836,7 @@ def test_get_slices_invalid_type():
     field_domain = common.Domain(
         dims=(I, J, K), ranges=(UnitRange(0, 10), UnitRange(0, 10), UnitRange(0, 10))
     )
-    new_domain = (I("1"),)
+    new_domain = (common.IndexPoint(I, "1"),)
     with pytest.raises(ValueError):
         _get_slices_from_domain_slice(field_domain, new_domain)
 
@@ -1855,11 +1855,11 @@ def test_get_slices_invalid_type():
             (2, 10, 8),
         ),
         (common.Domain(dims=(I,), ranges=(UnitRange(7, 9),)), (I, J, K), (2, 10, 15)),
-        ((I(8),), (J, K), (10, 15)),
-        ((J(9),), (I, K), (5, 15)),
-        ((K(11),), (I, J), (5, 10)),
-        ((I(8), J.at(8, 10)), (J, K), (2, 15)),
-        (I(5), (J, K), (10, 15)),
+        ((I.at(8),), (J, K), (10, 15)),
+        ((J.at(9),), (I, K), (5, 15)),
+        ((K.at(11),), (I, J), (5, 10)),
+        ((I.at(8), J.at(8, 10)), (J, K), (2, 15)),
+        (I.at(5), (J, K), (10, 15)),
         (I.at(5, 7), (I, J, K), (2, 10, 15)),
     ],
 )
@@ -1880,7 +1880,7 @@ def test_absolute_indexing_dim_sliced():
         dims=(I, J, K), ranges=(UnitRange(5, 10), UnitRange(5, 15), UnitRange(10, 25))
     )
     field = common._field(np.ones((5, 10, 15)), domain=domain)
-    indexed_field_1 = field[J(8) : J(10), I(5) : I(9)]
+    indexed_field_1 = field[J.at(8) : J.at(10), I.at(5) : I.at(9)]
     expected = field[
         I.at(5, 9),
         J.at(8, 10),
@@ -1895,8 +1895,8 @@ def test_absolute_indexing_dim_sliced_single_slice():
         dims=(I, J, K), ranges=(UnitRange(5, 10), UnitRange(5, 15), UnitRange(10, 25))
     )
     field = common._field(np.ones((5, 10, 15)), domain=domain)
-    indexed_field_1 = field[K(11)]
-    indexed_field_2 = field[K(11)]
+    indexed_field_1 = field[K.at(11)]
+    indexed_field_2 = field[K.at(11)]
 
     assert isinstance(indexed_field_1, common.Field)
     assert are_equal_fields(indexed_field_1, indexed_field_2)
@@ -1909,19 +1909,19 @@ def test_absolute_indexing_wrong_dim_sliced():
     field = common._field(np.ones((5, 10, 15)), domain=domain)
 
     with pytest.raises(IndexError, match="Dimensions slicing mismatch between 'J' and 'I'."):
-        field[J(8) : I(10)]
+        field[J.at(8) : I.at(10)]
 
 
 @pytest.mark.parametrize(
     "index, expected",
     [
-        (slice(I(7), None), I.at(7, 10)),
+        (slice(I.at(7), None), I.at(7, 10)),
         (I.at(7, None), I.at(7, 10)),
-        (slice(None, I(7)), I.at(5, 7)),
+        (slice(None, I.at(7)), I.at(5, 7)),
         (I.at(None, 7), I.at(5, 7)),
         (I.at(None, None), I.at(5, 10)),
-        ((slice(I(7), None), slice(None, J(8))), (I.at(7, 10), J.at(5, 8))),
-        ((J(6), slice(I(7), None)), (J(6), I.at(7, 10))),
+        ((slice(I.at(7), None), slice(None, J.at(8))), (I.at(7, 10), J.at(5, 8))),
+        ((J.at(6), slice(I.at(7), None)), (J.at(6), I.at(7, 10))),
     ],
 )
 def test_absolute_indexing_open_bound(index, expected):
@@ -1948,7 +1948,7 @@ def test_absolute_indexing_open_bound_on_infinite_field():
     domain = common.Domain(dims=(I, J), ranges=(UnitRange(5, 10), UnitRange.infinite()))
     field = common._field(np.arange(5).reshape((5, 1)), domain=domain)
 
-    result = field[I(7) :]
+    result = field[I.at(7) :]
     assert result.domain == common.Domain(
         dims=(I, J), ranges=(UnitRange(7, 10), UnitRange.infinite())
     )
@@ -1959,7 +1959,7 @@ def test_absolute_indexing_open_bound_assignment():
     domain = common.Domain(dims=(I, J), ranges=(UnitRange(5, 10), UnitRange(5, 15)))
     field = common._field(np.zeros((5, 10)), domain=domain)
 
-    field[I(8) :] = 1.0
+    field[I.at(8) :] = 1.0
 
     expected = np.zeros((5, 10))
     expected[3:] = 1.0
@@ -1969,11 +1969,11 @@ def test_absolute_indexing_open_bound_assignment():
 @pytest.mark.parametrize(
     "index",
     [
-        slice(I(3), None),
+        slice(I.at(3), None),
         I.at(11, None),
-        slice(None, I(11)),
+        slice(None, I.at(11)),
         I.at(None, 4),
-        slice(I(6), I(11)),
+        slice(I.at(6), I.at(11)),
         I.at(4, 7),
     ],
 )
@@ -1989,16 +1989,16 @@ def test_absolute_indexing_slice_step():
     domain = common.Domain(dims=(I, J), ranges=(UnitRange(5, 10), UnitRange(5, 15)))
     field = common._field(np.ones((5, 10)), domain=domain)
 
-    assert are_equal_fields(field[I(6) : I(8) : 1], field[I.at(6, 8)])
+    assert are_equal_fields(field[I.at(6) : I.at(8) : 1], field[I.at(6, 8)])
     with pytest.raises(IndexError, match="step"):
-        field[I(6) : I(8) : 2]
+        field[I.at(6) : I.at(8) : 2]
 
 
 def test_absolute_indexing_value_return():
     domain = common.Domain(dims=(I, J), ranges=(UnitRange(10, 20), UnitRange(5, 15)))
     field = common._field(np.reshape(np.arange(100, dtype=np.int32), (10, 10)), domain=domain)
 
-    named_index = (I(12), J(6))
+    named_index = (I.at(12), J.at(6))
     assert isinstance(field, common.Field)
     value = field[named_index]
 
@@ -2725,7 +2725,7 @@ def test_connectivity_field_setitem_raises():
     )
 
     with pytest.raises(TypeError, match="item assignment"):
-        conn[J(1)] = np.asarray([0, 1])
+        conn[J.at(1)] = np.asarray([0, 1])
 
 
 def test_connectivity_field_restrict_keeps_inverse_image_cache(monkeypatch):
@@ -2746,7 +2746,7 @@ def test_connectivity_field_restrict_keeps_inverse_image_cache(monkeypatch):
     monkeypatch.setattr(nd_array_field, "_inverse_image_box", counting_inverse_image_box)
 
     for _ in range(3):
-        result = field.premap(conn[E2V(0)])
+        result = field.premap(conn[E2V.at(0)])
 
     assert calls == 1
     assert result.domain == common.domain({E: (0, 2)})

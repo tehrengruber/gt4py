@@ -64,6 +64,7 @@ from gt4py.next.common.dimensions import (
     DomainDimT as DomainDimT,
     FiniteIndexRange as FiniteIndexRange,
     Index as Index,
+    IndexPoint as IndexPoint,
     IndexRange as IndexRange,
     IndexSelection as IndexSelection,
     IndexSlice as IndexSlice,

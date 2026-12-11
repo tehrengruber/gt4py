@@ -201,13 +201,13 @@ print(field.asnumpy())
 Indexing a field gives another field, a view of a part of the original one.
 Plain integers and slices are **relative** indices: they count positions from
 the start of the field, as in NumPy. **Absolute** indices, written
-`D(index)`, where `D` is a dimension, refer to the indices of the domain. The domain of `field`
+`D.at(index)`, where `D` is a dimension, refer to the indices of the domain. The domain of `field`
 starts at 2 in the `J` direction, so these two expressions select the same
 column:
 
 ```{code-cell} ipython3
 print(field[:, 0].domain, field[:, 0].asnumpy())
-print(field[J(2)].domain, field[J(2)].asnumpy())
+print(field[J.at(2)].domain, field[J.at(2)].asnumpy())
 ```
 
 ## Unstructured meshes

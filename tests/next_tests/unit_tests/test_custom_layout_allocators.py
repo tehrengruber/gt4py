@@ -194,7 +194,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
         domain = common.Domain(
             dims=(Cell, K), ranges=(common.UnitRange(0, 10), common.UnitRange(0, 5))
         )
-        aligned = [Cell(3)]
+        aligned = [Cell.at(3)]
         result = allocator.__gt_allocate__(domain, core_defs.dtype(float), aligned_index=aligned)
         assert result.shape == (10, 5)
         assert result.aligned_index == (3, 0)
@@ -205,7 +205,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
         domain = common.Domain(
             dims=(Cell, K), ranges=(common.UnitRange(100, 110), common.UnitRange(0, 5))
         )
-        aligned = [Cell(103)]
+        aligned = [Cell.at(103)]
         result = allocator.__gt_allocate__(domain, core_defs.dtype(float), aligned_index=aligned)
         assert result.shape == (10, 5)
         assert result.aligned_index == (3, 0)
@@ -216,7 +216,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
         domain = common.Domain(
             dims=(Edge, K), ranges=(common.UnitRange(200, 212), common.UnitRange(0, 5))
         )
-        aligned = [Edge(207)]
+        aligned = [Edge.at(207)]
         result = allocator.__gt_allocate__(domain, core_defs.dtype(float), aligned_index=aligned)
         assert result.shape == (12, 5)
         assert result.aligned_index == (7, 0)
@@ -227,7 +227,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
         domain = common.Domain(
             dims=(Cell, K), ranges=(common.UnitRange(50, 60), common.UnitRange(10, 15))
         )
-        aligned = [Cell(53), K(12)]
+        aligned = [Cell.at(53), K.at(12)]
         result = allocator.__gt_allocate__(domain, core_defs.dtype(float), aligned_index=aligned)
         assert result.shape == (10, 5)
         assert result.aligned_index == (3, 2)
@@ -238,7 +238,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
         domain = common.Domain(
             dims=(Cell, K), ranges=(common.UnitRange(100, 110), common.UnitRange(20, 25))
         )
-        aligned = [Cell(100), K(20)]
+        aligned = [Cell.at(100), K.at(20)]
         result = allocator.__gt_allocate__(domain, core_defs.dtype(float), aligned_index=aligned)
         assert result.shape == (10, 5)
         assert result.aligned_index == (0, 0)
@@ -247,7 +247,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
         """Same aligned_index with both Cell and Edge can be used to allocate
         both a Cell-field and an Edge-field; the irrelevant dimension is ignored."""
         allocator = self._make_allocator()
-        aligned = [Cell(103), Edge(207)]
+        aligned = [Cell.at(103), Edge.at(207)]
 
         cell_domain = common.Domain(
             dims=(Cell, K), ranges=(common.UnitRange(100, 110), common.UnitRange(0, 5))
@@ -279,7 +279,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
             allocator.__gt_allocate__(
                 domain,
                 core_defs.dtype(float),
-                aligned_index=[Cell(50)],
+                aligned_index=[Cell.at(50)],
             )
 
         # After domain end
@@ -287,7 +287,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
             allocator.__gt_allocate__(
                 domain,
                 core_defs.dtype(float),
-                aligned_index=[Cell(120)],
+                aligned_index=[Cell.at(120)],
             )
 
         # Exactly at domain end (exclusive upper bound)
@@ -295,7 +295,7 @@ class TestBaseFieldBufferAllocatorAlignedIndex:
             allocator.__gt_allocate__(
                 domain,
                 core_defs.dtype(float),
-                aligned_index=[Cell(110)],
+                aligned_index=[Cell.at(110)],
             )
 
 

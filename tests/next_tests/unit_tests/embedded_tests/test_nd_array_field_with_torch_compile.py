@@ -230,7 +230,7 @@ def test_torch_compile_premap_with_restricted_connectivity_argument(device):
     field_domain = common.domain({V: (0, 4)})
 
     def premap_first_neighbor(field, conn):
-        return field.premap(conn[E2V(0)])
+        return field.premap(conn[E2V.at(0)])
 
     field = _field(np.arange(4.0), field_domain, device)
     conn = _connectivity(table, device, skip_value=-1)
@@ -415,7 +415,7 @@ def test_torch_compile_as_scalar_of_traced_field(device):
     field = _field(np.arange(3.0), common.domain({I: 3}), device)
 
     def element_times_field(f):
-        return f[I(2)].as_scalar() * f
+        return f[I.at(2)].as_scalar() * f
 
     compiled, _ = _compile(element_times_field)
 

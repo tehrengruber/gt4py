@@ -174,9 +174,9 @@ def restrict_to_intersection(
     )
 
 
-def iterate_domain(domain: common.Domain) -> Iterator[tuple[common.Index]]:
+def iterate_domain(domain: common.Domain) -> Iterator[tuple[common.IndexPoint, ...]]:
     for idx in itertools.product(*(list(r) for r in domain.ranges)):
-        yield tuple(d(i) for d, i in zip(domain.dims, idx))  # type: ignore[misc] # trust me, `idx` is `tuple[int, ...]`
+        yield tuple(d.at(i) for d, i in zip(domain.dims, idx))
 
 
 def _expand_ellipsis(
@@ -209,7 +209,7 @@ def _slice_range(input_range: common.UnitRange, slice_obj: slice) -> common.Unit
 
 def _find_index_of_dim(
     dim: common.Dimension,
-    domain_slice: common.Domain | Sequence[common.IndexRange | common.Index | Any],
+    domain_slice: common.Domain | Sequence[common.IndexRange | common.IndexPoint | Any],
 ) -> Optional[int]:
     for i, elem in enumerate(domain_slice):
         if dim == elem.dim:
@@ -221,7 +221,7 @@ def canonicalize_any_index_sequence(index: common.AnyIndexSpec) -> common.AnyInd
     """
     Replace each index slice in `index` by the equivalent `IndexRange`.
 
-    An index slice (e.g. `I(1):I(3)`, `I(1):` or `:I(3)`) is only input syntax for an absolute
+    An index slice (e.g. `I.at(1):I.at(3)`, `I.at(1):` or `:I.at(3)`) is only input syntax for an absolute
     index: a missing bound is open and becomes an infinite side of the `IndexRange`, which
     indexing then clips to the field's own bound. An index without index slices is returned
     unchanged.
@@ -233,11 +233,11 @@ def canonicalize_any_index_sequence(index: common.AnyIndexSpec) -> common.AnyInd
     elements = index if isinstance(index, tuple) else (index,)
     if not any(_is_slice_with_dimension_bound(e) for e in elements):
         return index
-    result: list[common.IndexRange | common.Index] = []
+    result: list[common.IndexRange | common.IndexPoint] = []
     for e in elements:
         if _is_slice_with_dimension_bound(e):
             result.append(_index_slice_to_range(e))
-        elif isinstance(e, (common.IndexRange, common.Index)):
+        elif isinstance(e, (common.IndexRange, common.IndexPoint)):
             result.append(e)
         else:
             raise IndexError(f"Cannot mix relative index '{e}' with absolute indices in '{index}'.")
@@ -246,7 +246,7 @@ def canonicalize_any_index_sequence(index: common.AnyIndexSpec) -> common.AnyInd
 
 def _is_slice_with_dimension_bound(idx: object) -> TypeGuard[slice]:
     return isinstance(idx, slice) and (
-        isinstance(idx.start, common.Index) or isinstance(idx.stop, common.Index)
+        isinstance(idx.start, common.IndexPoint) or isinstance(idx.stop, common.IndexPoint)
     )
 
 

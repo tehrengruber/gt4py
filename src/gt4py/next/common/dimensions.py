@@ -173,6 +173,63 @@ class DimensionDefinition:
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.tag}, {self.kind})"
 
+    @overload
+    def at(self, value: IntIndex, /) -> IndexPoint[DimensionDefinition]: ...
+    @overload
+    def at(
+        self, start: Optional[IntIndex], stop: Optional[IntIndex], /
+    ) -> IndexRange[ranges.UnitRange]: ...
+    @overload
+    def at(self, range_: ranges.UnitRange | range, /) -> IndexRange[ranges.UnitRange]: ...
+    def at(self, *args: Any) -> Any:
+        """
+        Select a point or a range on this dimension, in absolute coordinates.
+
+        One integer is always a point; two bounds or a range are a range. Bounds are
+        absolute coordinates (a negative number is not counted from the end), and a `None`
+        bound is open: indexing a field with it extends to the field's own bound.
+
+        Args:
+            *args: Either one integer (a point), two bounds `start, stop` (each an integer
+                or `None`), or one `UnitRange` or `range` with step 1.
+
+        Returns:
+            An `IndexPoint` on this dimension, or an `IndexRange` on it.
+
+        Raises:
+            TypeError: If the arguments are none of the forms above.
+            ValueError: If a `range` has a step other than 1.
+
+        Examples:
+            >>> class I(CartesianIndex): ...
+            >>> I.at(3)
+            I=3
+            >>> print(I.at(0, 10))
+            I=(0:10)
+            >>> I.at(5, None).value
+            UnitRange(5, Infinity.POSITIVE)
+            >>> I.at(range(2, 4)) == I.at(ranges.UnitRange(2, 4)) == I.at(2, 4)
+            True
+        """
+        dim = self
+        match args:
+            case (value,) if is_int_index(value):
+                return IndexPoint(dim, int(value))
+            case (ranges.UnitRange() | range() as rng,):
+                return IndexRange(dim, ranges.unit_range(rng))
+            case (start, stop) if all(b is None or is_int_index(b) for b in args):
+                return IndexRange(
+                    dim,
+                    ranges.UnitRange(
+                        ranges.Infinity.NEGATIVE if start is None else start,
+                        ranges.Infinity.POSITIVE if stop is None else stop,
+                    ),
+                )
+        raise TypeError(
+            f"'{self.full_qualname}.at()' takes a point ('at(3)'), two bounds ('at(0, 10)',"
+            f" 'None' for an open bound) or a range ('at(range(0, 10))'), got {args!r}."
+        )
+
     @classmethod
     def from_tag(cls, tag: Tag, kind: DimensionKind) -> DimensionDefinition:
         """Rebuild a plain (non-axis) definition from a tag."""
@@ -353,16 +410,11 @@ class IndexType(DimensionDefinition, type):
         cls._check_not_in_definition(name)
         type.__delattr__(cls, name)
 
-    @property
-    def value(cls) -> NoReturn:
-        """
-        Reject `SomeDim.value`: a dimension's name is `tag`, `value` is an index position.
-
-        Without this the read would silently return the slot descriptor of the instance attribute.
-        """
-        raise AttributeError(
-            f"'{cls.__qualname__}' is a dimension and has no 'value': its name is '.tag',"
-            f" and an *index* into it -- '{cls.__qualname__}(0)' -- is what has '.value'."
+    def __call__(cls, *args: Any, **kwargs: Any) -> NoReturn:
+        # A dimension has no instances: a point on it is an `IndexPoint`, made by `at`.
+        raise TypeError(
+            f"'{cls.__qualname__}' is a dimension and cannot be instantiated: select a point on it"
+            f" with '{cls.__qualname__}.at(3)'."
         )
 
     def __repr__(cls) -> str:
@@ -373,9 +425,10 @@ class IndexType(DimensionDefinition, type):
         return f"{cls.__qualname__}[{cls.kind}]"
 
     # The self-type is an unbounded `TypeVar` (as in typeshed's `EnumMeta.__iter__`), because mypy
-    # rejects a bound one: it is not a supertype of the metaclass.
-    @overload
-    def at(cls: type[_T], value: IntIndex, /) -> _T: ...
+    # rejects a bound one: it is not a supertype of the metaclass. Restated from
+    # `DimensionDefinition.at` for the precise point type.
+    @overload  # type: ignore[override]
+    def at(cls: type[_T], value: IntIndex, /) -> IndexPoint[_T]: ...
     @overload
     def at(
         cls, start: Optional[IntIndex], stop: Optional[IntIndex], /
@@ -383,53 +436,7 @@ class IndexType(DimensionDefinition, type):
     @overload
     def at(cls, range_: ranges.UnitRange | range, /) -> IndexRange[ranges.UnitRange]: ...
     def at(cls, *args: Any) -> Any:
-        """
-        Select a point or a range on this dimension, in absolute coordinates.
-
-        One integer is always a point; two bounds or a range are a range. Bounds are
-        absolute coordinates (a negative number is not counted from the end), and a `None`
-        bound is open: indexing a field with it extends to the field's own bound.
-
-        Args:
-            *args: Either one integer (a point), two bounds `start, stop` (each an integer
-                or `None`), or one `UnitRange` or `range` with step 1.
-
-        Returns:
-            The point `cls(value)`, or an `IndexRange` on `cls`.
-
-        Raises:
-            TypeError: If the arguments are none of the forms above.
-            ValueError: If a `range` has a step other than 1.
-
-        Examples:
-            >>> class I(CartesianIndex): ...
-            >>> I.at(3)
-            I=3
-            >>> print(I.at(0, 10))
-            I=(0:10)
-            >>> I.at(5, None).value
-            UnitRange(5, Infinity.POSITIVE)
-            >>> I.at(range(2, 4)) == I.at(ranges.UnitRange(2, 4)) == I.at(2, 4)
-            True
-        """
-        dim = cast(Dimension, cls)
-        match args:
-            case (value,) if is_int_index(value):
-                return dim(int(value))
-            case (ranges.UnitRange() | range() as rng,):
-                return IndexRange(dim, ranges.unit_range(rng))
-            case (start, stop) if all(b is None or is_int_index(b) for b in args):
-                return IndexRange(
-                    dim,
-                    ranges.UnitRange(
-                        ranges.Infinity.NEGATIVE if start is None else start,
-                        ranges.Infinity.POSITIVE if stop is None else stop,
-                    ),
-                )
-        raise TypeError(
-            f"'{cls.__qualname__}.at()' takes a point ('at(3)'), two bounds ('at(0, 10)',"
-            f" 'None' for an open bound) or a range ('at(range(0, 10))'), got {args!r}."
-        )
+        return DimensionDefinition.at(cls, *args)  # type: ignore[call-overload]
 
     # NOTE: the self-type restricts index arithmetic to Cartesian axes. mypy applies it at the call
     # sites, but rejects the definition, hence the suppression.
@@ -554,11 +561,9 @@ class CartesianIndexType(CartesianDimensionDefinition, IndexType):
 
 class Index(metaclass=IndexType):
     """
-    The base of all dimensions. A concrete dimension is a *subclass*; an index along it an
-    *instance*.
-
-    As in `enum.Enum`, the class is the collection and the instances are its members. `tag`, its
-    qualified Python name, is how a dimension is spelled in the IR.
+    The base of all dimensions. A concrete dimension is a *subclass*, with no instances: a point on
+    it is an `IndexPoint`, made by `at`. `tag`, its qualified Python name, is how a dimension is
+    spelled in the IR.
 
     Examples:
         >>> class I(CartesianIndex): ...
@@ -572,9 +577,9 @@ class Index(metaclass=IndexType):
         >>> I
         gt4py.next.common.dimensions:I[horizontal]
 
-        >>> I(0)
+        >>> I.at(0)
         I=0
-        >>> I(0).dim is I, I(0).value
+        >>> I.at(0).dim is I, I.at(0).value
         (True, 0)
 
         A dimension class is its definition: the qualified name, the kind and whether it is a
@@ -592,10 +597,7 @@ class Index(metaclass=IndexType):
 
     kind: ClassVar[DimensionKind] = DimensionKind.HORIZONTAL
 
-    __slots__ = ("value",)
-
-    #: Index position along the dimension. The dimension's *name* is `tag`, on the class.
-    value: int
+    __slots__ = ()
 
     def __init_subclass__(cls, /, kind: Optional[DimensionKind] = None, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -676,27 +678,6 @@ class Index(metaclass=IndexType):
             type.__setattr__(staggered, _STAGGERED_NAME, cls)
             # the kind is known only now (it may be a class keyword)
             type.__setattr__(staggered, "kind", cls.kind)
-
-    def __init__(self, value: int) -> None:
-        self.value = value
-
-    def __repr__(self) -> str:
-        return f"{type(self).__qualname__}={self.value}"
-
-    __str__ = __repr__
-
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, Index):
-            return type(self) is type(other) and self.value == other.value
-        return NotImplemented
-
-    def __hash__(self) -> int:
-        return hash((type(self), self.value))
-
-    @property
-    def dim(self) -> Dimension:
-        """The dimension this index runs along, i.e. its own class."""
-        return type(self)
 
 
 #: A concrete dimension.
@@ -811,35 +792,55 @@ class IndexSelection(Protocol[_SelectionValueT_co]):
     """
     A point or a range on one dimension, in absolute coordinates.
 
-    `dim` is the dimension and `value` the selection on it: an `int` for a point (a
-    `Index` instance, e.g. `IDim(3)`) or a `UnitRange` for a range (a
-    `IndexRange`, e.g. `IDim.at(0, 10)`).
+    `dim` is the dimension and `value` the selection on it: an `int` for a point (an
+    `IndexPoint`, e.g. `IDim.at(3)`) or a `UnitRange` for a range (an `IndexRange`, e.g.
+    `IDim.at(0, 10)`).
 
     This unifies *access*, not semantics: indexing a field with a point removes the
     dimension, while indexing it with a range keeps it.
     """
 
     @property
-    def dim(self) -> Dimension: ...
+    def dim(self) -> DimensionDefinition: ...
 
     @property
     def value(self) -> _SelectionValueT_co: ...
+
+
+#: The dimension of an `IndexPoint`, for typing only: `I.at(3)` is an `IndexPoint[I]`.
+_PointDimT_co = TypeVar("_PointDimT_co", covariant=True)
+
+
+class IndexPoint(NamedTuple, Generic[_PointDimT_co]):
+    """
+    A point on one dimension, in absolute coordinates: `I.at(3)`.
+
+    Equal by its dimension (a class or a plain definition, compared by fields) and its value.
+    """
+
+    dim: DimensionDefinition
+    value: int
+
+    def __repr__(self) -> str:
+        return f"{self.dim.full_qualname}={self.value}"
+
+    __str__ = __repr__
 
 
 class IndexRange(NamedTuple, Generic[_RangeT_co]):
     """
     A range on one dimension, in absolute coordinates.
 
-    The range counterpart of an `Index` instance, which is a point on its dimension:
-    both are an `IndexSelection`. `Dimension.at(start, stop)` builds one.
+    The range counterpart of an `IndexPoint`: both are an `IndexSelection`.
+    `Dimension.at(start, stop)` builds one.
     """
 
-    dim: Dimension
+    dim: DimensionDefinition
     value: _RangeT_co
 
     def __str__(self) -> str:
         # the same short form as a point (`I=3`)
-        return f"{self.dim.__qualname__}={self.value}"
+        return f"{self.dim.full_qualname}={self.value}"
 
 
 def plain_definition(dim: DimensionDefinition) -> DimensionDefinition:
@@ -893,10 +894,10 @@ def cartesian_shift(
     `dim.flip_staggered()`). Works on a class or a definition alike (answered in kind).
 
     The half-integer case encodes the convention that a staggered index sits half a cell *below*
-    its base index (see ADR 0026): `IHalf(0)` is the edge below `I(0)`. Because of this asymmetry,
+    its base index (see ADR 0026): `IHalf.at(0)` is the edge below `I.at(0)`. Because of this asymmetry,
     shifting out of a non-staggered dimension needs a `+1` index correction that shifting out of a
-    staggered dimension does not, e.g. `I + 0.5` maps `I(i)` to `IHalf(i+1)` (position `i+½`) while
-    `IHalf + 0.5` maps `IHalf(i)` to `I(i)`.
+    staggered dimension does not, e.g. `I + 0.5` maps `I.at(i)` to `IHalf.at(i+1)` (position `i+½`) while
+    `IHalf + 0.5` maps `IHalf.at(i)` to `I.at(i)`.
 
     Examples:
         >>> class I(CartesianIndex):
@@ -1007,12 +1008,12 @@ FiniteIndexRange: TypeAlias = IndexRange[ranges.FiniteUnitRange]
 RelativeIndexElement: TypeAlias = IntIndex | slice | types.EllipsisType
 
 
-#: Slice syntax for a range on a dimension, `field[I(5):I(10)]`; a missing bound is open, and
+#: Slice syntax for a range on a dimension, `field[I.at(5):I.at(10)]`; a missing bound is open, and
 #: the only step is 1. Evaluated lazily, because `slice` is not subscriptable at runtime.
-type IndexSlice[D: Index] = (
-    slice[D, D, Literal[1] | None]
-    | slice[D, None, Literal[1] | None]
-    | slice[None, D, Literal[1] | None]
+type IndexSlice[D] = (
+    slice[IndexPoint[D], IndexPoint[D], Literal[1] | None]
+    | slice[IndexPoint[D], None, Literal[1] | None]
+    | slice[None, IndexPoint[D], Literal[1] | None]
 )
 
 
@@ -1022,11 +1023,11 @@ AbsoluteIndexElement: TypeAlias = IndexSelection | IndexSlice
 AnyIndexElement: TypeAlias = RelativeIndexElement | AbsoluteIndexElement
 
 
-AbsoluteIndexSequence: TypeAlias = Sequence[IndexRange | Index | IndexSlice]
+AbsoluteIndexSequence: TypeAlias = Sequence[IndexRange | IndexPoint | IndexSlice]
 
 
 #: An absolute index after `embedded.common.canonicalize_any_index_sequence`: no slices.
-CanonicalAbsoluteIndexSequence: TypeAlias = Sequence[IndexRange | Index]
+CanonicalAbsoluteIndexSequence: TypeAlias = Sequence[IndexRange | IndexPoint]
 
 
 RelativeIndexSequence: TypeAlias = tuple[
@@ -1050,7 +1051,7 @@ def is_finite_index_range(v: IndexRange) -> TypeGuard[FiniteIndexRange]:
     return ranges.UnitRange.is_finite(v.value)
 
 
-def is_index_slice(obj: object) -> TypeIs[IndexSlice[Index]]:
+def is_index_slice(obj: object) -> TypeIs[IndexSlice[Any]]:
     """
     Check whether `obj` is an `IndexSlice`.
 
@@ -1060,17 +1061,17 @@ def is_index_slice(obj: object) -> TypeIs[IndexSlice[Index]]:
     if not isinstance(obj, slice) or obj.step not in (None, 1):
         return False
     bounds = (obj.start, obj.stop)
-    return any(isinstance(b, Index) for b in bounds) and all(
-        b is None or isinstance(b, Index) for b in bounds
+    return any(isinstance(b, IndexPoint) for b in bounds) and all(
+        b is None or isinstance(b, IndexPoint) for b in bounds
     )
 
 
 def is_any_index_element(v: AnyIndexSpec) -> TypeGuard[AnyIndexElement]:
-    return is_int_index(v) or isinstance(v, (IndexRange, Index, slice)) or v is Ellipsis
+    return is_int_index(v) or isinstance(v, (IndexRange, IndexPoint, slice)) or v is Ellipsis
 
 
 def is_absolute_index_sequence(v: AnyIndexSequence) -> TypeGuard[CanonicalAbsoluteIndexSequence]:
-    return isinstance(v, Sequence) and all(isinstance(e, (IndexRange, Index)) for e in v)
+    return isinstance(v, Sequence) and all(isinstance(e, (IndexRange, IndexPoint)) for e in v)
 
 
 def is_relative_index_sequence(v: AnyIndexSequence) -> TypeGuard[RelativeIndexSequence]:

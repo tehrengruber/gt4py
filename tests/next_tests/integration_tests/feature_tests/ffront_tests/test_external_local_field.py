@@ -52,7 +52,7 @@ def test_index_external_local_field(request, unstructured_case):
 
     @gtx.field_operator
     def testee(inp: gtx.Field[[Vertex, V2EDim], int32]) -> gtx.Field[[Vertex], int32]:
-        return inp[V2EDim(0)] + inp[V2EDim(1)] + inp[V2EDim(2)] + inp[V2EDim(3)]
+        return inp[V2EDim.at(0)] + inp[V2EDim.at(1)] + inp[V2EDim.at(2)] + inp[V2EDim.at(3)]
 
     inp = unstructured_case.as_field(
         [Vertex, V2EDim], unstructured_case.offset_provider[V2EDim.tag].asnumpy()
@@ -74,7 +74,12 @@ def test_index_external_local_field_with_cast(request, unstructured_case):
     @gtx.field_operator
     def testee(inp: gtx.Field[[Vertex, V2EDim], int32]) -> gtx.Field[[Vertex], int64]:
         inp_64 = astype(inp, int64)
-        return inp_64[V2EDim(0)] + inp_64[V2EDim(1)] + inp_64[V2EDim(2)] + inp_64[V2EDim(3)]
+        return (
+            inp_64[V2EDim.at(0)]
+            + inp_64[V2EDim.at(1)]
+            + inp_64[V2EDim.at(2)]
+            + inp_64[V2EDim.at(3)]
+        )
 
     inp = unstructured_case.as_field(
         [Vertex, V2EDim], unstructured_case.offset_provider[V2EDim.tag].asnumpy()

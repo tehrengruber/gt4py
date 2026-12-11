@@ -70,7 +70,7 @@ def test_index_range_like(index_range_like):
 @pytest.mark.parametrize(
     "selection, expected",
     [
-        (IDim(3), "IDim=3"),
+        (IDim.at(3), "IDim=3"),
         (IDim.at(0, 9), "IDim=(0:9)"),
         (IDim.at(None, 3), "IDim=(-inf:3)"),
         (IDim.at(3, None), "IDim=(3:inf)"),
@@ -84,14 +84,24 @@ def test_index_selection_str(selection, expected):
 class TestDimensionAt:
     def test_one_integer_is_a_point(self):
         point = IDim.at(3)
-        assert point == IDim(3) and type(point) is IDim
+        assert point == IDim.at(3) and type(point) is common.IndexPoint
+        assert point.dim is IDim and point.value == 3
+
+    def test_a_dimension_has_no_instances(self):
+        with pytest.raises(TypeError, match=r"cannot be instantiated.*IDim\.at\(3\)"):
+            IDim(3)
+
+    def test_a_plain_definition_makes_points_too(self):
+        plain = common.plain_definition(IDim)
+        assert plain.at(3) == IDim.at(3) and hash(plain.at(3)) == hash(IDim.at(3))
+        assert plain.at(0, 10) == IDim.at(0, 10)
 
     @pytest.mark.parametrize("value", [0, -3, np.int32(5)])
     def test_point_is_absolute(self, value):
-        assert IDim.at(value) == IDim(int(value))
+        assert IDim.at(value) == IDim.at(int(value))
 
     def test_point_on_a_staggered_dimension(self):
-        assert type(IDim.Staggered.at(1)) is IDim.Staggered
+        assert IDim.Staggered.at(1).dim is IDim.Staggered
 
     @pytest.mark.parametrize(
         "args, expected",
@@ -119,7 +129,7 @@ class TestDimensionAt:
             IDim.at(range(0, 10, 2))
 
     def test_not_visible_on_an_index(self):
-        assert not hasattr(IDim(3), "at")
+        assert not hasattr(IDim.at(3), "at")
 
     def test_cannot_be_shadowed(self):
         with pytest.raises(TypeError, match="'at'"):
@@ -133,21 +143,21 @@ class TestIndexSelection:
 
     @pytest.mark.parametrize(
         "selection, value",
-        [(IDim(3), 3), (IDim.at(3), 3), (IDim.at(0, 10), UnitRange(0, 10))],
+        [(IDim.at(3), 3), (IDim.at(3), 3), (IDim.at(0, 10), UnitRange(0, 10))],
     )
     def test_dim_and_value(self, selection, value):
         assert selection.dim is IDim and selection.value == value
 
     def test_index_slice(self):
-        assert common.is_index_slice(slice(IDim(0), IDim(10)))
-        assert common.is_index_slice(slice(IDim(0), None))
-        assert common.is_index_slice(slice(None, IDim(10)))
-        assert common.is_index_slice(slice(IDim(0), IDim(10), 1))
-        assert not common.is_index_slice(slice(IDim(0), IDim(10), 2))
+        assert common.is_index_slice(slice(IDim.at(0), IDim.at(10)))
+        assert common.is_index_slice(slice(IDim.at(0), None))
+        assert common.is_index_slice(slice(None, IDim.at(10)))
+        assert common.is_index_slice(slice(IDim.at(0), IDim.at(10), 1))
+        assert not common.is_index_slice(slice(IDim.at(0), IDim.at(10), 2))
         assert not common.is_index_slice(slice(0, 10))
         assert not common.is_index_slice(slice(None))
-        assert not common.is_index_slice(slice(IDim(0), 10))
-        assert not common.is_index_slice(IDim(0))
+        assert not common.is_index_slice(slice(IDim.at(0), 10))
+        assert not common.is_index_slice(IDim.at(0))
 
     def test_index_slice_alias_is_lazy(self):
         # `slice` is not subscriptable at runtime, so the alias must never be evaluated
@@ -158,14 +168,14 @@ class TestIndexSelection:
 @pytest.mark.parametrize(
     "obj, expected",
     [
-        (slice(IDim(1), IDim(3)), True),
-        (slice(IDim(1), IDim(3), 1), True),
-        (slice(IDim(1), None), True),
-        (slice(None, IDim(3)), True),
+        (slice(IDim.at(1), IDim.at(3)), True),
+        (slice(IDim.at(1), IDim.at(3), 1), True),
+        (slice(IDim.at(1), None), True),
+        (slice(None, IDim.at(3)), True),
         (slice(None, None), False),
-        (slice(IDim(1), 7), False),
-        (slice(IDim(1), IDim(3), 2), False),
-        (IDim(1), False),
+        (slice(IDim.at(1), 7), False),
+        (slice(IDim.at(1), IDim.at(3), 2), False),
+        (IDim.at(1), False),
     ],
 )
 def test_is_index_slice(obj, expected):
@@ -564,8 +574,8 @@ class TestDimensionEquality:
         assert {first: 1}[second] == 1
         assert first.Staggered == second.Staggered and first.Staggered != first
         assert hash(first.Staggered) == hash(second.Staggered)
-        # indices are instances of distinct classes
-        assert first(3) != second(3)
+        # points compare by their dimension's fields too
+        assert first.at(3) == second.at(3) and hash(first.at(3)) == hash(second.at(3))
 
     @pytest.mark.parametrize(
         "source",
@@ -577,7 +587,7 @@ class TestDimensionEquality:
     def test_a_different_kind_or_axis_is_a_different_dimension(self, source):
         first, other = _redeclare(), _redeclare(source)
         assert first != other and not first == other
-        assert first(3) != other(3)
+        assert first.at(3) != other.at(3)
 
     def test_a_different_name_is_a_different_dimension(self):
         assert IDim != JDim and not IDim == JDim
