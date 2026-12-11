@@ -90,6 +90,12 @@ class DimensionKind(StrEnum):
 _DIM_KIND_ORDER = {DimensionKind.HORIZONTAL: 0, DimensionKind.LOCAL: 1, DimensionKind.VERTICAL: 2}
 
 
+# TODO(tehrengruber): split this module. Move the plain definitions (`DimensionDefinition`,
+#   `CartesianDimensionDefinition`, `DimensionKind`, `Tag`, the ordering helpers) to a module of their
+#   own (e.g. `common/dimension_definitions.py`), and keep the declaration side here (`IndexType`,
+#   `Index`, `CartesianIndex`, `StaggeredIndex`, `is_declaration_base`, ...). The toolchain (type
+#   specifications, IR, backends) then imports only the definitions module, never this one: it takes
+#   classes as `DimensionDefinition`s without needing to know about `IndexType`.
 class DimensionDefinition:
     """
     The definition of a dimension: what identifies it, without the class that declared it.
@@ -228,11 +234,6 @@ class CartesianDimensionDefinition(DimensionDefinition):
         return self.flip_staggered() if self.is_staggered() else self
 
 
-def _axis_of(dim: DimensionDefinition) -> DimensionDefinition:
-    """The axis of a staggered `dim`, `dim` itself otherwise (any dimension)."""
-    return dim.as_non_staggered() if isinstance(dim, CartesianDimensionDefinition) else dim
-
-
 _DECLARATION_BASE_NAMES: Final = frozenset({"Index", "CartesianIndex", "StaggeredIndex"})
 
 
@@ -265,9 +266,6 @@ _DECLARATION_NAMES: Final = frozenset(
 )
 
 #: Class attributes of a dimension class holding (part of) its definition, see `IndexType`.
-#: The enclosing axis of a nested `Staggered` class, see `IndexType.__set_name__`.
-_AXIS_ATTR: Final = "_gt_staggered_axis_"
-_HASH_ATTR: Final = "_gt_dimension_hash_"
 
 
 # NOTE: `DimensionDefinition` first, so that its `__init__` would be found before `type`'s: it is
@@ -326,37 +324,8 @@ class IndexType(DimensionDefinition, type):
     def qualname(cls) -> str:
         return cls.__qualname__
 
-    def _identity_key(cls) -> tuple[Any, ...]:
-        if is_declaration_base(cls):
-            # not a dimension: equal only to itself (a plain module is never `None`)
-            return (None, cls.__qualname__)
-        return super()._identity_key()
-
     def __hash__(cls) -> int:
-        # NOTE: cached in the class's own `__dict__`, never inherited from a base class
-        if (result := cls.__dict__.get(_HASH_ATTR)) is None:
-            result = hash(cls._identity_key())
-            type.__setattr__(cls, _HASH_ATTR, result)
-        return result
-
-    def __set_name__(cls, owner: type, name: str) -> None:
-        # Python calls this on a class nested in a class body, once the enclosing class exists:
-        # it links the nested `Staggered` to its axis.
-        if not issubclass(cls, StaggeredIndex) or is_declaration_base(cls):
-            return
-        if (
-            name != _STAGGERED_NAME
-            or not isinstance(owner, IndexType)
-            or not issubclass(owner, CartesianIndex)
-            or cls.__qualname__ != f"{owner.__qualname__}.{_STAGGERED_NAME}"
-            or cls.__bases__ != (StaggeredIndex,)
-            or _AXIS_ATTR in cls.__dict__
-        ):
-            raise TypeError(
-                f"'{cls.__qualname__}' must be the nested 'Staggered' class of a 'CartesianIndex',"
-                " declared in its body and subclassing 'StaggeredIndex' only."
-            )
-        type.__setattr__(cls, _AXIS_ATTR, owner)
+        return hash(cls._identity_key())
 
     # --- immutability ---
 
@@ -370,7 +339,7 @@ class IndexType(DimensionDefinition, type):
             raise AttributeError(
                 f"Dimension '{cls.__qualname__}' cannot be renamed after its declaration."
             )
-        if name in (_STAGGERED_NAME, _AXIS_ATTR, _HASH_ATTR):
+        if name == _STAGGERED_NAME:
             raise AttributeError(
                 f"The staggered partner of '{cls.__qualname__}' is fixed by its declaration."
             )
@@ -397,14 +366,10 @@ class IndexType(DimensionDefinition, type):
         )
 
     def __repr__(cls) -> str:
-        if is_declaration_base(cls):
-            return type.__repr__(cls)
         return f"{cls.tag}[{cls.kind}]"
 
     def __str__(cls) -> str:
         # the unqualified name, for readable diagnostics; `repr` has the full tag
-        if is_declaration_base(cls):
-            return type.__repr__(cls)
         return f"{cls.__qualname__}[{cls.kind}]"
 
     # The self-type is an unbounded `TypeVar` (as in typeshed's `EnumMeta.__iter__`), because mypy
@@ -550,17 +515,17 @@ class CartesianIndexType(CartesianDimensionDefinition, IndexType):
     __repr__ = IndexType.__repr__
     __str__ = IndexType.__str__
 
-    def _axis(cls) -> CartesianIndexType:
-        # the enclosing axis of a nested `Staggered`, see `IndexType.__set_name__`
-        if (axis := cls.__dict__.get(_AXIS_ATTR)) is None:
+    def _partner(cls) -> Any:
+        # the other class of the pair, linked by `Index.__init_subclass__` of the axis
+        if (partner := cls.__dict__.get(_STAGGERED_NAME)) is None:
             raise TypeError(
                 f"'{cls.__qualname__}' is not the nested 'Staggered' class of a 'CartesianIndex'."
             )
-        return axis
+        return partner
 
     @property  # type: ignore[override] # a read-only field
     def qualname(cls) -> str:
-        return cls._axis().__qualname__ if cls.staggered else cls.__qualname__
+        return cls._partner().__qualname__ if cls.staggered else cls.__qualname__
 
     @property  # type: ignore[override] # a read-only field
     def staggered(cls) -> bool:
@@ -574,7 +539,7 @@ class CartesianIndexType(CartesianDimensionDefinition, IndexType):
         if is_declaration_base(cls):
             raise TypeError(f"'{cls.__qualname__}' is a base class for declaring dimensions.")
         if cls.staggered:
-            return cls._axis()
+            return cls._partner()
         if (staggered := cls.__dict__.get(_STAGGERED_NAME)) is None:
             raise TypeError(
                 f"'{cls.__qualname__}' has no staggered partner: declare one as a nested class,"
@@ -584,7 +549,7 @@ class CartesianIndexType(CartesianDimensionDefinition, IndexType):
         return staggered
 
     def as_non_staggered(cls) -> Any:
-        return cls._axis() if cls.staggered else cls
+        return cls._partner() if cls.staggered else cls
 
 
 class Index(metaclass=IndexType):
@@ -695,13 +660,20 @@ class Index(metaclass=IndexType):
                 f"'{cls.__qualname__}' is a Cartesian axis and cannot have kind 'local'."
             )
         if _STAGGERED_NAME in cls.__dict__:
-            # linked by `IndexType.__set_name__`, which runs first, unless it is no nested class
+            # link the pair both ways: `I.Staggered.Staggered is I`
             staggered = cls.__dict__[_STAGGERED_NAME]
-            if getattr(staggered, "__dict__", {}).get(_AXIS_ATTR) is not cls:
+            if (
+                not isinstance(cls, CartesianDimensionDefinition)
+                or not isinstance(staggered, IndexType)
+                or staggered.__bases__ != (StaggeredIndex,)
+                or staggered.__qualname__ != f"{cls.__qualname__}.{_STAGGERED_NAME}"
+                or _STAGGERED_NAME in staggered.__dict__
+            ):
                 raise TypeError(
-                    f"'{cls.__qualname__}.Staggered' must be a class declared in its body,"
-                    " subclassing 'StaggeredIndex' only."
+                    f"'{cls.__qualname__}.Staggered' must be the nested 'Staggered' class of a"
+                    " 'CartesianIndex', declared in its body and subclassing 'StaggeredIndex' only."
                 )
+            type.__setattr__(staggered, _STAGGERED_NAME, cls)
             # the kind is known only now (it may be a class keyword)
             type.__setattr__(staggered, "kind", cls.kind)
 
@@ -770,10 +742,14 @@ class StaggeredIndex(Index, metaclass=CartesianIndexType):
     The base of the nested `Staggered` class of a `CartesianIndex`: the dimension sitting at the
     half-integer positions of the enclosing axis (ADR 0026).
 
-    Not a `CartesianIndex`: a staggered dimension cannot be staggered again.
+    Not a `CartesianIndex`: a staggered dimension cannot be staggered again. Its `Staggered` is
+    the enclosing axis, so that `flip_staggered` is `Staggered` in both directions.
     """
 
     __slots__ = ()
+
+    #: The enclosing axis, set by its declaration: `K.Staggered.Staggered is K`.
+    Staggered: ClassVar[type[CartesianIndex]]
 
 
 def codegen_name(tag: Tag) -> str:
@@ -945,7 +921,7 @@ def cartesian_shift(
 def _dimension_order_key(dim: DimensionDefinition) -> tuple[int, str, str]:
     # NOTE: `qualname` first, not `tag`: moving a declaration to another module must not reorder a
     # field's dimensions. `tag` only breaks ties between same-named dimensions.
-    axis = _axis_of(dim)
+    axis = dim.as_non_staggered() if isinstance(dim, CartesianDimensionDefinition) else dim
     return (_DIM_KIND_ORDER[axis.kind], axis.qualname, axis.tag)
 
 
@@ -967,7 +943,7 @@ def _check_dims(dims: tuple[DimensionDefinition, ...]) -> None:
     # them is ambiguous (it makes `order_dimensions` non-total and produces duplicate backend tags).
     seen: dict[DimensionDefinition, DimensionDefinition] = {}
     for dim in dims:
-        axis = _axis_of(dim)
+        axis = dim.as_non_staggered() if isinstance(dim, CartesianDimensionDefinition) else dim
         if axis in seen:
             raise ValueError(
                 f"Dimensions '{seen[axis]}' and '{dim}' cannot be combined: a dimension and its "

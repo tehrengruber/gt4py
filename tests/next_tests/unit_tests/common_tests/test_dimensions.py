@@ -309,7 +309,7 @@ class TestStaggered:
         assert isinstance(KDim.Staggered, common.CartesianDimensionDefinition)
         assert not issubclass(KDim.Staggered, common.CartesianIndex)
         assert not issubclass(KDim.Staggered, KDim)
-        assert not hasattr(KDim.Staggered, "Staggered")  # cannot be staggered twice
+        assert KDim.Staggered.Staggered is KDim  # the link back, not a doubly staggered one
         assert not hasattr(KDim.Staggered, "base") and not hasattr(KDim, "base")
 
     def test_staggering_is_opt_in(self):
@@ -334,11 +334,7 @@ class TestStaggered:
                 "must be the nested",
             ),
             ("class Redeclared(StaggeredIndex): ...", "must be declared as the nested"),
-            (
-                "class Plain:\n    class Staggered(StaggeredIndex): ...\nRedeclared = Plain.Staggered",
-                "must be the nested",
-            ),
-            ("class Redeclared(CartesianIndex):\n    Staggered = IDim", "must be a class declared"),
+            ("class Redeclared(CartesianIndex):\n    Staggered = IDim", "must be the nested"),
             (
                 "class Redeclared(CartesianIndex):\n    class Other(StaggeredIndex): ...",
                 "must be declared as the nested",
@@ -357,6 +353,15 @@ class TestStaggered:
     def test_declaration_is_validated(self, source, match):
         with pytest.raises(TypeError, match=match):
             _redeclare(source)
+
+    def test_a_staggered_class_outside_an_axis_is_rejected_on_use(self):
+        dim = _redeclare(
+            "class Plain:\n    class Staggered(StaggeredIndex): ...\nRedeclared = Plain.Staggered"
+        )
+        with pytest.raises(TypeError, match="is not the nested 'Staggered' class"):
+            dim.flip_staggered()
+        with pytest.raises(TypeError, match="is not the nested 'Staggered' class"):
+            hash(dim)
 
     def test_the_partner_is_fixed(self):
         with pytest.raises(AttributeError, match="fixed by its declaration"):
@@ -523,9 +528,7 @@ class TestDimensionDefinition:
         with pytest.raises(ValueError, match="not their base classes"):
             Domain(dims=(base,), ranges=(UnitRange(0, 3),))
         assert base == base and base != IDim and hash(base) == hash(base)
-        # not equal to a plain definition with its names either
-        assert base != common.DimensionDefinition(base.__module__, base.__qualname__, "horizontal")
-        assert str(base) == repr(base) == f"<class '{base.__module__}.{base.__qualname__}'>"
+        assert repr(base) == f"{base.__module__}:{base.__qualname__}[horizontal]"
         # e.g. in an annotation of a fingerprinted function
         assert fingerprinting.strict_fingerprinter(base)
         assert fingerprinting.strict_fingerprinter(type[base])

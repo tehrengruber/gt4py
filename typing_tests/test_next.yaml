@@ -302,7 +302,8 @@
       bad_shift_back = C - 1
     out: |
       main:18:10: error: Argument 1 to "any_axis" has incompatible type "type[C]"; expected "type[CartesianIndex] | type[StaggeredIndex]"  [arg-type]
-      main:19:32: error: Name "K.Staggered.Staggered" is not defined  [name-defined]
+      main:19:32: error: Variable "gt4py.next.common.dimensions.StaggeredIndex.Staggered" is not valid as a type  [valid-type]
+      main:19:32: note: See https://mypy.readthedocs.io/en/stable/common_issues.html#variables-vs-type-aliases
       main:20:34: error: Name "C.Staggered" is not defined  [name-defined]
       main:21:13: error: Unsupported operand types for + ("type[C]" and "int")  [operator]
       main:22:18: error: Unsupported operand types for - ("type[C]" and "int")  [operator]
