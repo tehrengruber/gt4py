@@ -18,8 +18,8 @@ from gt4py.eve.xtyping import NestedTuple
 from gt4py.next import (
     common,
     Dimension,
-    CartesianIndex,
-    Index,
+    CartesianDimension,
+    Dimension,
     Field,
     float32,
     float64,
@@ -29,7 +29,7 @@ from gt4py.next import (
 from gt4py.next.type_system import type_specifications as ts
 
 
-class TDim(CartesianIndex): ...
+class TDim(CartesianDimension): ...
 
 
 class SingleElementNamedTupleNamedCollection(NamedTuple):

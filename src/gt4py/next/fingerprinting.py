@@ -222,7 +222,7 @@ _COMMON_DECONSTRUCTORS: Final[dict[type, Deconstructor]] = {
         *((member.name, member.value) for member in obj),
         state=b"enum_class\0" + eve_utils.get_fully_qualified_name(obj).encode(),
     ),
-    # a dimension class and a plain definition alike (`IndexType` subclasses `DimensionDefinition`)
+    # a dimension class and a plain definition alike (`DimensionMeta` subclasses `DimensionDefinition`)
     common.DimensionDefinition: lambda obj: _dimension_deconstruction(obj),
     type(None): lambda obj: EmptyDeconstruction.from_typed_value(type(None)),
     bool: lambda obj: EmptyDeconstruction.from_typed_value(bool, b"1" if obj else b"0"),
@@ -335,7 +335,7 @@ def _dimension_deconstruction(obj: common.DimensionDefinition) -> Deconstruction
     # redefined with other ones (a re-run notebook cell) must not reuse cached stages or artifacts.
     # See ADR 0030.
     if common.dimensions.is_declaration_base(obj):
-        # not a dimension (e.g. `CartesianIndex` in an annotation): a class like any other
+        # not a dimension (e.g. `CartesianDimension` in an annotation): a class like any other
         return EmptyDeconstruction.from_reference(obj)
     return Deconstruction.from_pieces(*obj._fields(), state=b"dimension")
 

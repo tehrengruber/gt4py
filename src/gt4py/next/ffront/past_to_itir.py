@@ -40,7 +40,7 @@ def past_to_gtir(inp: ConcretePASTProgramDef) -> stages.CompilableProgramDef:
     Example:
         >>> from gt4py import next as gtx
         >>> from gt4py.next.otf import arguments, workflow
-        >>> class IDim(gtx.CartesianIndex): ...
+        >>> class IDim(gtx.CartesianDimension): ...
 
         >>> @gtx.field_operator
         ... def copy(a: gtx.Field[[IDim], gtx.float32]) -> gtx.Field[[IDim], gtx.float32]:
@@ -219,8 +219,8 @@ class ProgramLowering(
     >>> from gt4py.next import Dimension, Field
     >>>
     >>> float64 = float
-    >>> from gt4py.next.common import CartesianIndex, Index
-    >>> class IDim(CartesianIndex): ...
+    >>> from gt4py.next.common import CartesianDimension
+    >>> class IDim(CartesianDimension): ...
     >>>
     >>> def fieldop(inp: Field[[IDim], "float64"]) -> Field[[IDim], "float64"]: ...
     >>> def program(inp: Field[[IDim], "float64"], out: Field[[IDim], "float64"]):

@@ -13,8 +13,8 @@ import pytest
 
 from gt4py.next import (
     Dimension,
-    CartesianIndex,
-    Index,
+    CartesianDimension,
+    Dimension,
     DimensionKind,
     Field,
     field_operator,
@@ -27,10 +27,10 @@ from gt4py.next.ffront.foast_pretty_printer import pretty_format
 from gt4py.next.ffront.func_to_foast import FieldOperatorParser
 
 
-class I(CartesianIndex): ...
+class I(CartesianDimension): ...
 
 
-class KDim(CartesianIndex, kind=DimensionKind.VERTICAL): ...
+class KDim(CartesianDimension, kind=DimensionKind.VERTICAL): ...
 
 
 @pytest.mark.parametrize(

@@ -190,7 +190,7 @@ jax.tree_util.register_pytree_node(
 
 class _ConnectivityAuxData(NamedTuple):
     domain: common.Domain
-    codomain: common.Dimension
+    codomain: common.DimensionDefinition
     skip_value: Optional[core_defs.IntegralScalar]
     #: as `NdArrayConnectivityField._static_values`, with an array as NumPy compared by memory
     static_values: _StaticValuesByMemory | nd_array_field.StaticValues
@@ -253,5 +253,5 @@ jax.tree_util.register_pytree_node(
 # e.g. the `Dimension`s of an offset provider in the arguments of `jax.jit`: a dimension is a
 # class, so its type is its metaclass (registered by exact type, as all pytree nodes), or a plain
 # definition
-jax.tree_util.register_static(common.IndexType)
+jax.tree_util.register_static(common.DimensionMeta)
 jax.tree_util.register_static(common.DimensionDefinition)

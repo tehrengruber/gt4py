@@ -21,7 +21,7 @@ import gt4py.storage.allocators as core_allocators
 
 
 FieldLayoutMapper: TypeAlias = Callable[
-    [Sequence[common.Dimension]], core_allocators.BufferLayoutMap
+    [Sequence[common.DimensionDefinition]], core_allocators.BufferLayoutMap
 ]
 
 
@@ -188,7 +188,7 @@ if TYPE_CHECKING:
 
 
 def horizontal_first_layout_mapper(
-    dims: Sequence[common.Dimension],
+    dims: Sequence[common.DimensionDefinition],
 ) -> core_allocators.BufferLayoutMap:
     """Map dimensions to a buffer layout where horizontal dims vary fastest (smallest strides).
 
@@ -218,7 +218,7 @@ if TYPE_CHECKING:
     __horizontal_first_layout_mapper: FieldLayoutMapper = horizontal_first_layout_mapper
 
 
-_AnyDimT = TypeVar("_AnyDimT", common.Dimension, common.DimensionDefinition)
+_AnyDimT = TypeVar("_AnyDimT", common.DimensionDefinition, common.DimensionDefinition)
 
 
 def unit_stride_dimension(

@@ -208,7 +208,7 @@ def _field(
 def _connectivity(
     definition: Any,
     /,
-    codomain: dimensions.Dimension,
+    codomain: dimensions.DimensionDefinition,
     *,
     domain: Optional[domains.DomainLike] = None,
     dtype: Optional[core_defs.DType] = None,
@@ -336,7 +336,7 @@ class CartesianConnectivity(Connectivity[dimensions.Dims[dimensions.DomainDimT],
 
 
 def connectivity_for_cartesian_shift(
-    dim: dimensions.Dimension, offset: int | float
+    dim: dimensions.DimensionDefinition, offset: int | float
 ) -> CartesianConnectivity:
     """
     Build the connectivity that shifts `dim` by `offset`.

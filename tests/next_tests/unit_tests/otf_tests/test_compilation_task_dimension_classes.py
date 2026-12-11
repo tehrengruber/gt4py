@@ -33,25 +33,27 @@ from gt4py.next import common
 from gt4py.next.otf import arguments, compilation_tasks, runners
 
 
-def _notebook_dim(name: str, base: type, *, staggered: bool = False, **kwargs) -> gtx.Dimension:
+def _notebook_dim(
+    name: str, base: type, *, staggered: bool = False, **kwargs
+) -> gtx.DimensionDefinition:
     # As if declared in a notebook cell: module `__main__`, which a spawn worker cannot import.
     namespace = {"__module__": "__main__", "__qualname__": name, "__slots__": ()}
     if staggered:
-        namespace["Staggered"] = common.IndexType(
+        namespace["Staggered"] = common.DimensionMeta(
             "Staggered",
-            (gtx.StaggeredIndex,),
+            (gtx.StaggeredDimension,),
             {"__module__": "__main__", "__qualname__": f"{name}.Staggered", "__slots__": ()},
         )
-    return common.IndexType(name, (base,), namespace, **kwargs)
+    return common.DimensionMeta(name, (base,), namespace, **kwargs)
 
 
-NbIDim = _notebook_dim("NbIDim", gtx.CartesianIndex)
+NbIDim = _notebook_dim("NbIDim", gtx.CartesianDimension)
 NbKDim = _notebook_dim(
-    "NbKDim", gtx.CartesianIndex, staggered=True, kind=gtx.DimensionKind.VERTICAL
+    "NbKDim", gtx.CartesianDimension, staggered=True, kind=gtx.DimensionKind.VERTICAL
 )
-NbVertex = _notebook_dim("NbVertex", gtx.Index)
-NbEdge = _notebook_dim("NbEdge", gtx.Index)
-NbV2EDim = _notebook_dim("NbV2EDim", gtx.Index, kind=gtx.DimensionKind.LOCAL)
+NbVertex = _notebook_dim("NbVertex", gtx.Dimension)
+NbEdge = _notebook_dim("NbEdge", gtx.Dimension)
+NbV2EDim = _notebook_dim("NbV2EDim", gtx.Dimension, kind=gtx.DimensionKind.LOCAL)
 NbKHalfDim = NbKDim.Staggered
 
 NbV2E = gtx.FieldOffset("NbV2E", source=NbEdge, target=(NbVertex, NbV2EDim))
@@ -217,11 +219,11 @@ import gt4py.next as gtx
 from gt4py.next import common, fingerprinting
 
 
-class Vertex(gtx.Index): ...
-class Edge(gtx.Index): ...
-class E2VDim(gtx.Index, kind=gtx.DimensionKind.LOCAL): ...
-class KDim(gtx.CartesianIndex, kind=gtx.DimensionKind.VERTICAL):
-    class Staggered(gtx.StaggeredIndex): ...
+class Vertex(gtx.Dimension): ...
+class Edge(gtx.Dimension): ...
+class E2VDim(gtx.Dimension, kind=gtx.DimensionKind.LOCAL): ...
+class KDim(gtx.CartesianDimension, kind=gtx.DimensionKind.VERTICAL):
+    class Staggered(gtx.StaggeredDimension): ...
 
 
 E2V = gtx.FieldOffset(E2VDim.tag, source=Vertex, target=(Edge, E2VDim))

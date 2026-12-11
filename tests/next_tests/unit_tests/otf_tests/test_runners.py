@@ -28,22 +28,22 @@ from gt4py.next.otf import arguments, compilation_tasks, compiled_program, runne
 from next_tests.fixtures import compilation as fixtures_compilation
 
 
-class Vertex(gtx.Index): ...
+class Vertex(gtx.Dimension): ...
 
 
-class Edge(gtx.Index): ...
+class Edge(gtx.Dimension): ...
 
 
-class V2EDim(gtx.Index, kind=gtx.DimensionKind.LOCAL): ...
+class V2EDim(gtx.Dimension, kind=gtx.DimensionKind.LOCAL): ...
 
 
-class V2VDim(gtx.Index, kind=gtx.DimensionKind.LOCAL): ...
+class V2VDim(gtx.Dimension, kind=gtx.DimensionKind.LOCAL): ...
 
 
-class Cell(gtx.Index): ...
+class Cell(gtx.Dimension): ...
 
 
-class IDim(gtx.CartesianIndex): ...
+class IDim(gtx.CartesianDimension): ...
 
 
 @pytest.fixture
@@ -652,14 +652,14 @@ def test_dimension_classes_are_pickled_for_workers_as_definitions(monkeypatch):
     """A dimension from an interactive `__main__` (a notebook, the REPL) reaches a spawn worker."""
     main = types.ModuleType("__main__")  # a notebook / REPL `__main__`: no `__file__`
     monkeypatch.setitem(sys.modules, "__main__", main)
-    staggered = common.IndexType(
+    staggered = common.DimensionMeta(
         "Staggered",
-        (gtx.StaggeredIndex,),
+        (gtx.StaggeredDimension,),
         {"__module__": "__main__", "__qualname__": "NotebookDim.Staggered", "__slots__": ()},
     )
-    dim = common.IndexType(
+    dim = common.DimensionMeta(
         "NotebookDim",
-        (gtx.CartesianIndex,),
+        (gtx.CartesianDimension,),
         {
             "__module__": "__main__",
             "__qualname__": "NotebookDim",

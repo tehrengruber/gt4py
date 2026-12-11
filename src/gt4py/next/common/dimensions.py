@@ -53,10 +53,10 @@ else:
     domains = utils.lazy_import_module(".domains")
 
 
-DimT = TypeVar("DimT", bound="Dimension")  # , covariant=True)
+DimT = TypeVar("DimT", bound="DimensionDefinition")  # , covariant=True)
 
 
-DimT_co = TypeVar("DimT_co", bound="Dimension", covariant=True)
+DimT_co = TypeVar("DimT_co", bound="DimensionDefinition", covariant=True)
 
 
 ShapeTs = TypeVarTuple("ShapeTs")
@@ -71,7 +71,7 @@ DimsT = TypeVar("DimsT", bound=Dims, covariant=True)
 _T = TypeVar("_T")
 
 
-DomainDimT = TypeVar("DomainDimT", bound="Dimension")
+DomainDimT = TypeVar("DomainDimT", bound="DimensionDefinition")
 
 
 Tag: TypeAlias = str
@@ -92,22 +92,22 @@ _DIM_KIND_ORDER = {DimensionKind.HORIZONTAL: 0, DimensionKind.LOCAL: 1, Dimensio
 
 # TODO(tehrengruber): split this module. Move the plain definitions (`DimensionDefinition`,
 #   `CartesianDimensionDefinition`, `DimensionKind`, `Tag`, the ordering helpers) to a module of their
-#   own (e.g. `common/dimension_definitions.py`), and keep the declaration side here (`IndexType`,
-#   `Index`, `CartesianIndex`, `StaggeredIndex`, `is_declaration_base`, ...). The toolchain (type
+#   own (e.g. `common/dimension_definitions.py`), and keep the declaration side here (`DimensionMeta`,
+#   `Dimension`, `CartesianDimension`, `StaggeredDimension`, `is_declaration_base`, ...). The toolchain (type
 #   specifications, IR, backends) then imports only the definitions module, never this one: it takes
-#   classes as `DimensionDefinition`s without needing to know about `IndexType`.
+#   classes as `DimensionDefinition`s without needing to know about `DimensionMeta`.
 class DimensionDefinition:
     """
     The definition of a dimension: what identifies it, without the class that declared it.
 
-    A dimension class *is* a definition: its metaclass `IndexType` subclasses this class, so the
+    A dimension class *is* a definition: its metaclass `DimensionMeta` subclasses this class, so the
     toolchain is typed against `DimensionDefinition` and takes classes as they are. A plain instance
     is the same definition without the class, e.g. after pickling for a compile worker or when
     parsed from the IR. A class and a plain definition with the same fields compare and hash equal.
     A Cartesian axis is a `CartesianDimensionDefinition`.
 
     Examples:
-        >>> class Cell(Index): ...
+        >>> class Cell(Dimension): ...
         >>> plain = DimensionDefinition(Cell.module, "Cell", DimensionKind.HORIZONTAL)
         >>> plain
         DimensionDefinition(gt4py.next.common.dimensions:Cell, horizontal)
@@ -201,7 +201,7 @@ class DimensionDefinition:
             ValueError: If a `range` has a step other than 1.
 
         Examples:
-            >>> class I(CartesianIndex): ...
+            >>> class I(CartesianDimension): ...
             >>> I.at(3)
             I=3
             >>> print(I.at(0, 10))
@@ -245,7 +245,7 @@ _STAGGERED_NAME: Final = "Staggered"
 
 class CartesianDimensionDefinition(DimensionDefinition):
     """
-    The definition of a Cartesian axis (a `CartesianIndex`) or of its staggered partner.
+    The definition of a Cartesian axis (a `CartesianDimension`) or of its staggered partner.
 
     Both partners have the axis's `qualname`; `staggered` tells them apart. On a plain definition,
     `flip_staggered` toggles it.
@@ -291,13 +291,15 @@ class CartesianDimensionDefinition(DimensionDefinition):
         return self.flip_staggered() if self.is_staggered() else self
 
 
-_DECLARATION_BASE_NAMES: Final = frozenset({"Index", "CartesianIndex", "StaggeredIndex"})
+_DECLARATION_BASE_NAMES: Final = frozenset(
+    {"Dimension", "CartesianDimension", "StaggeredDimension"}
+)
 
 
 def is_declaration_base(dim: DimensionDefinition) -> bool:
     """Whether `dim` is one of the classes of this module that dimensions are declared from."""
     return (
-        isinstance(dim, IndexType)
+        isinstance(dim, DimensionMeta)
         and dim.__module__ == __name__
         and dim.__qualname__ in _DECLARATION_BASE_NAMES
     )
@@ -322,12 +324,12 @@ _DECLARATION_NAMES: Final = frozenset(
     }
 )
 
-#: Class attributes of a dimension class holding (part of) its definition, see `IndexType`.
+#: Class attributes of a dimension class holding (part of) its definition, see `DimensionMeta`.
 
 
 # NOTE: `DimensionDefinition` first, so that its `__init__` would be found before `type`'s: it is
 # restated below as `type.__init__`. The plain fields are properties derived from the class.
-class IndexType(DimensionDefinition, type):
+class DimensionMeta(DimensionDefinition, type):
     """
     The metaclass of all dimension classes: a dimension class *is* its definition.
 
@@ -343,7 +345,7 @@ class IndexType(DimensionDefinition, type):
 
     def __new__(
         mcs, name: str, bases: tuple[type, ...], namespace: dict[str, Any], /, **kwargs: Any
-    ) -> IndexType:
+    ) -> DimensionMeta:
         # NOTE: a `class` statement puts `__qualname__` in the namespace, a plain call of the
         # metaclass (e.g. in a factory function) does not. Classes made that way could share a
         # tag while being meant as different dimensions. This guards against accidents only.
@@ -355,7 +357,7 @@ class IndexType(DimensionDefinition, type):
         if namespace.get("__module__") != __name__:
             # NOTE: a dimension is what its definition holds, a plain definition has nothing else.
             # `tag` and `at` have their own errors; a nested `Staggered` is checked in
-            # `CartesianIndex.__init_subclass__`.
+            # `CartesianDimension.__init_subclass__`.
             if extra := namespace.keys() - _DECLARATION_NAMES - {"tag", "at", _STAGGERED_NAME}:
                 hint = (
                     " ('__classcell__' comes from a use of '__class__' or 'super()')"
@@ -441,38 +443,38 @@ class IndexType(DimensionDefinition, type):
     # NOTE: the self-type restricts index arithmetic to Cartesian axes. mypy applies it at the call
     # sites, but rejects the definition, hence the suppression.
     def __add__(  # type: ignore[misc]
-        cls: type[CartesianIndex] | type[StaggeredIndex],
+        cls: type[CartesianDimension] | type[StaggeredDimension],
         offset: int | float,
     ) -> connectivities.Connectivity:
         if not isinstance(cls, CartesianDimensionDefinition) or is_declaration_base(cls):
             raise TypeError(
                 f"'{cls.__qualname__}' is not a Cartesian axis: only a dimension declared as"
-                " 'CartesianIndex' (or its nested 'Staggered') has index arithmetic."
+                " 'CartesianDimension' (or its nested 'Staggered') has index arithmetic."
             )
         return connectivities.connectivity_for_cartesian_shift(cls, offset)
 
     def __sub__(  # type: ignore[misc]
-        cls: type[CartesianIndex] | type[StaggeredIndex],
+        cls: type[CartesianDimension] | type[StaggeredDimension],
         offset: int | float,
     ) -> connectivities.Connectivity:
         return cls + (-offset)
 
-    def __gt__(cls: Dimension, value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
+    def __gt__(cls: type[Dimension], value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
         return domains.Domain(
             dims=(cls,), ranges=(ranges.UnitRange(value + 1, ranges.Infinity.POSITIVE),)
         )
 
-    def __ge__(cls: Dimension, value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
+    def __ge__(cls: type[Dimension], value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
         return domains.Domain(
             dims=(cls,), ranges=(ranges.UnitRange(value, ranges.Infinity.POSITIVE),)
         )
 
-    def __lt__(cls: Dimension, value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
+    def __lt__(cls: type[Dimension], value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
         return domains.Domain(
             dims=(cls,), ranges=(ranges.UnitRange(ranges.Infinity.NEGATIVE, value),)
         )
 
-    def __le__(cls: Dimension, value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
+    def __le__(cls: type[Dimension], value: core_defs.IntegralScalar) -> domains.Domain:  # type: ignore[misc]
         return domains.Domain(
             dims=(cls,), ranges=(ranges.UnitRange(ranges.Infinity.NEGATIVE, value + 1),)
         )
@@ -482,7 +484,7 @@ class IndexType(DimensionDefinition, type):
     @overload
     def __eq__(cls, value: core_defs.IntegralScalar) -> domains.Domain: ...
     def __eq__(  # type: ignore[misc]
-        cls: Dimension, value: DimensionDefinition | core_defs.IntegralScalar
+        cls: type[Dimension], value: DimensionDefinition | core_defs.IntegralScalar
     ) -> bool | domains.Domain:
         if isinstance(value, DimensionDefinition):
             # a class or a plain definition: by fields
@@ -496,7 +498,7 @@ class IndexType(DimensionDefinition, type):
     @overload
     def __ne__(cls, value: core_defs.IntegralScalar) -> domains.Domain: ...
     def __ne__(  # type: ignore[misc]
-        cls: Dimension, value: DimensionDefinition | core_defs.IntegralScalar
+        cls: type[Dimension], value: DimensionDefinition | core_defs.IntegralScalar
     ) -> bool | domains.Domain:
         if isinstance(value, core_defs.INTEGRAL_TYPES):
             raise NotImplementedError(
@@ -509,24 +511,24 @@ class IndexType(DimensionDefinition, type):
         return NotImplemented
 
 
-class CartesianIndexType(CartesianDimensionDefinition, IndexType):
+class CartesianDimensionMeta(CartesianDimensionDefinition, DimensionMeta):
     """
-    The metaclass of Cartesian axes (`CartesianIndex`) and their staggered partners.
+    The metaclass of Cartesian axes (`CartesianDimension`) and their staggered partners.
 
     `qualname` is the axis's for both partners, `staggered` whether the class is the nested
     `Staggered`, as in a plain `CartesianDimensionDefinition`.
     """
 
-    # restated: `CartesianDimensionDefinition` precedes `IndexType` in the MRO
+    # restated: `CartesianDimensionDefinition` precedes `DimensionMeta` in the MRO
     __init__ = type.__init__  # type: ignore[assignment]
-    __repr__ = IndexType.__repr__
-    __str__ = IndexType.__str__
+    __repr__ = DimensionMeta.__repr__
+    __str__ = DimensionMeta.__str__
 
     def _partner(cls) -> Any:
-        # the other class of the pair, linked by `Index.__init_subclass__` of the axis
+        # the other class of the pair, linked by `Dimension.__init_subclass__` of the axis
         if (partner := cls.__dict__.get(_STAGGERED_NAME)) is None:
             raise TypeError(
-                f"'{cls.__qualname__}' is not the nested 'Staggered' class of a 'CartesianIndex'."
+                f"'{cls.__qualname__}' is not the nested 'Staggered' class of a 'CartesianDimension'."
             )
         return partner
 
@@ -536,7 +538,7 @@ class CartesianIndexType(CartesianDimensionDefinition, IndexType):
 
     @property  # type: ignore[override] # a read-only field
     def staggered(cls) -> bool:
-        return issubclass(cls, StaggeredIndex) and not is_declaration_base(cls)
+        return issubclass(cls, StaggeredDimension) and not is_declaration_base(cls)
 
     def is_staggered(cls) -> bool:
         return cls.staggered
@@ -550,7 +552,7 @@ class CartesianIndexType(CartesianDimensionDefinition, IndexType):
         if (staggered := cls.__dict__.get(_STAGGERED_NAME)) is None:
             raise TypeError(
                 f"'{cls.__qualname__}' has no staggered partner: declare one as a nested class,"
-                f" 'class {cls.__name__}(CartesianIndex):\n    class Staggered(StaggeredIndex):"
+                f" 'class {cls.__name__}(CartesianDimension):\n    class Staggered(StaggeredDimension):"
                 " ...'."
             )
         return staggered
@@ -559,15 +561,15 @@ class CartesianIndexType(CartesianDimensionDefinition, IndexType):
         return cls._partner() if cls.staggered else cls
 
 
-class Index(metaclass=IndexType):
+class Dimension(metaclass=DimensionMeta):
     """
     The base of all dimensions. A concrete dimension is a *subclass*, with no instances: a point on
     it is an `IndexPoint`, made by `at`. `tag`, its qualified Python name, is how a dimension is
     spelled in the IR.
 
     Examples:
-        >>> class I(CartesianIndex): ...
-        >>> class K(CartesianIndex, kind=DimensionKind.VERTICAL): ...
+        >>> class I(CartesianDimension): ...
+        >>> class K(CartesianDimension, kind=DimensionKind.VERTICAL): ...
         >>> str(I), K.kind
         ('I[horizontal]', <DimensionKind.VERTICAL: 'vertical'>)
 
@@ -586,11 +588,11 @@ class Index(metaclass=IndexType):
         Cartesian axis. Declaring it again, e.g. in a re-run notebook
         cell, gives a new class equal to the old one:
 
-        >>> class I2(CartesianIndex): ...
+        >>> class I2(CartesianDimension): ...
         >>> I == I, I == I2
         (True, False)
         >>> old_I = I
-        >>> class I(CartesianIndex): ...
+        >>> class I(CartesianDimension): ...
         >>> old_I is I, old_I == I
         (False, True)
     """
@@ -625,18 +627,18 @@ class Index(metaclass=IndexType):
         if is_declaration_base(cls):
             return
         if len(cls.__bases__) != 1 or cls.__bases__[0] not in (
-            Index,
-            CartesianIndex,
-            StaggeredIndex,
+            Dimension,
+            CartesianDimension,
+            StaggeredDimension,
         ):
             # A dimension is what its definition holds: other bases would add to it.
             raise TypeError(
-                f"'{cls.__qualname__}' must subclass exactly one of 'Index', 'CartesianIndex'"
-                " and 'StaggeredIndex': a dimension cannot derive from another dimension or"
+                f"'{cls.__qualname__}' must subclass exactly one of 'Dimension', 'CartesianDimension'"
+                " and 'StaggeredDimension': a dimension cannot derive from another dimension or"
                 " from other classes."
             )
-        if cls.__bases__[0] is StaggeredIndex:
-            # the kind is the axis's, set by `CartesianIndex.__init_subclass__`
+        if cls.__bases__[0] is StaggeredDimension:
+            # the kind is the axis's, set by `CartesianDimension.__init_subclass__`
             if kind is not None or "kind" in cls.__dict__:
                 raise TypeError(
                     f"'{cls.__qualname__}' cannot declare a kind: a staggered dimension has"
@@ -646,15 +648,15 @@ class Index(metaclass=IndexType):
             if name != _STAGGERED_NAME or not outer:
                 raise TypeError(
                     f"'{cls.__qualname__}' must be declared as the nested 'Staggered' class of a"
-                    " 'CartesianIndex': 'class K(CartesianIndex):\\n    class"
-                    " Staggered(StaggeredIndex): ...'."
+                    " 'CartesianDimension': 'class K(CartesianDimension):\\n    class"
+                    " Staggered(StaggeredDimension): ...'."
                 )
             return
         if cls.__name__ == _STAGGERED_NAME:
             # a tag `...Staggered` names the partner of an axis, see `DimensionDefinition.from_tag`
             raise TypeError(
                 f"'{cls.__qualname__}': the name 'Staggered' is reserved for the nested staggered"
-                " partner of a 'CartesianIndex'."
+                " partner of a 'CartesianDimension'."
             )
         type.__setattr__(cls, "kind", DimensionKind(cls.kind if kind is None else kind))
         if cls.kind is DimensionKind.LOCAL and isinstance(cls, CartesianDimensionDefinition):
@@ -666,41 +668,33 @@ class Index(metaclass=IndexType):
             staggered = cls.__dict__[_STAGGERED_NAME]
             if (
                 not isinstance(cls, CartesianDimensionDefinition)
-                or not isinstance(staggered, IndexType)
-                or staggered.__bases__ != (StaggeredIndex,)
+                or not isinstance(staggered, DimensionMeta)
+                or staggered.__bases__ != (StaggeredDimension,)
                 or staggered.__qualname__ != f"{cls.__qualname__}.{_STAGGERED_NAME}"
                 or _STAGGERED_NAME in staggered.__dict__
             ):
                 raise TypeError(
                     f"'{cls.__qualname__}.Staggered' must be the nested 'Staggered' class of a"
-                    " 'CartesianIndex', declared in its body and subclassing 'StaggeredIndex' only."
+                    " 'CartesianDimension', declared in its body and subclassing 'StaggeredDimension' only."
                 )
             type.__setattr__(staggered, _STAGGERED_NAME, cls)
             # the kind is known only now (it may be a class keyword)
             type.__setattr__(staggered, "kind", cls.kind)
 
 
-#: A concrete dimension.
-#:
-#: NOTE: a `type` statement, not a plain `TypeAlias`, so that `Dimension("I")` raises: calling a
-#: plain alias of `type[X]` would return `type("I")`, i.e. `str`. Code that inspects annotations
-#: must resolve the alias first, see `xtyping.resolve_annotation`.
-type Dimension = type[Index]
-
-
-class CartesianIndex(Index, metaclass=CartesianIndexType):
+class CartesianDimension(Dimension, metaclass=CartesianDimensionMeta):
     """
     A declared dimension on a Cartesian axis: integer index arithmetic, and optionally a staggered
     partner, declared as a nested class.
 
     Mesh locations (vertices, edges, cells) and index spaces without geometry subclass
-    `Index` directly. Only a `CartesianIndex` can be staggered.
+    `Dimension` directly. Only a `CartesianDimension` can be staggered.
 
     Examples:
-        >>> class K(CartesianIndex):
+        >>> class K(CartesianDimension):
         ...     kind = DimensionKind.VERTICAL
         ...
-        ...     class Staggered(StaggeredIndex): ...
+        ...     class Staggered(StaggeredDimension): ...
         >>> K.Staggered.flip_staggered() is K, K.Staggered.kind
         (True, <DimensionKind.VERTICAL: 'vertical'>)
         >>> (K + 1).codomain is K, (K + 0.5).codomain is K.Staggered
@@ -708,7 +702,7 @@ class CartesianIndex(Index, metaclass=CartesianIndexType):
 
         A mesh location is not an axis:
 
-        >>> class Cell(Index): ...
+        >>> class Cell(Dimension): ...
         >>> Cell + 1  # doctest: +ELLIPSIS
         Traceback (most recent call last):
             ...
@@ -718,19 +712,19 @@ class CartesianIndex(Index, metaclass=CartesianIndexType):
     __slots__ = ()
 
 
-class StaggeredIndex(Index, metaclass=CartesianIndexType):
+class StaggeredDimension(Dimension, metaclass=CartesianDimensionMeta):
     """
-    The base of the nested `Staggered` class of a `CartesianIndex`: the dimension sitting at the
+    The base of the nested `Staggered` class of a `CartesianDimension`: the dimension sitting at the
     half-integer positions of the enclosing axis (ADR 0026).
 
-    Not a `CartesianIndex`: a staggered dimension cannot be staggered again. Its `Staggered` is
+    Not a `CartesianDimension`: a staggered dimension cannot be staggered again. Its `Staggered` is
     the enclosing axis, so that `flip_staggered` is `Staggered` in both directions.
     """
 
     __slots__ = ()
 
     #: The enclosing axis, set by its declaration: `K.Staggered.Staggered is K`.
-    Staggered: ClassVar[type[CartesianIndex]]
+    Staggered: ClassVar[type[CartesianDimension]]
 
 
 def codegen_name(tag: Tag) -> str:
@@ -878,7 +872,7 @@ _AnyDimT = TypeVar("_AnyDimT", bound="DimensionDefinition")
 
 
 @overload
-def cartesian_shift(dim: Dimension, offset: int | float) -> tuple[int, Dimension]: ...
+def cartesian_shift(dim: type[Dimension], offset: int | float) -> tuple[int, type[Dimension]]: ...
 @overload
 def cartesian_shift(
     dim: DimensionDefinition, offset: int | float
@@ -900,8 +894,8 @@ def cartesian_shift(
     `IHalf + 0.5` maps `IHalf.at(i)` to `I.at(i)`.
 
     Examples:
-        >>> class I(CartesianIndex):
-        ...     class Staggered(StaggeredIndex): ...
+        >>> class I(CartesianDimension):
+        ...     class Staggered(StaggeredDimension): ...
         >>> cartesian_shift(I, 2) == (2, I)
         True
         >>> cartesian_shift(I, 0.5) == (1, I.Staggered)
@@ -967,11 +961,11 @@ def promote_dims(*dims_list: Sequence[_AnyDimT]) -> list[_AnyDimT]:
 
     Examples:
         >>> from gt4py.next.common import Dimension
-        >>> class I(CartesianIndex, kind=DimensionKind.HORIZONTAL): ...
-        >>> class J(CartesianIndex, kind=DimensionKind.HORIZONTAL): ...
-        >>> class K(CartesianIndex, kind=DimensionKind.VERTICAL): ...
-        >>> class E2V(Index, kind=DimensionKind.LOCAL): ...
-        >>> class E2C(Index, kind=DimensionKind.LOCAL): ...
+        >>> class I(CartesianDimension, kind=DimensionKind.HORIZONTAL): ...
+        >>> class J(CartesianDimension, kind=DimensionKind.HORIZONTAL): ...
+        >>> class K(CartesianDimension, kind=DimensionKind.VERTICAL): ...
+        >>> class E2V(Dimension, kind=DimensionKind.LOCAL): ...
+        >>> class E2C(Dimension, kind=DimensionKind.LOCAL): ...
         >>> promote_dims([J, K], [I, K]) == [I, J, K]
         True
         >>> promote_dims([K, J], [I, K])
@@ -1085,7 +1079,7 @@ def as_any_index_sequence(index: AnyIndexSpec) -> AnyIndexSequence:
     return cast(AnyIndexSequence, (index,) if is_any_index_element(index) else index)
 
 
-def index_range(v: tuple[Dimension, ranges.RangeLike]) -> IndexRange:
+def index_range(v: tuple[DimensionDefinition, ranges.RangeLike]) -> IndexRange:
     if isinstance(v, IndexRange):
         return v
     return IndexRange(v[0], ranges.unit_range(v[1]))

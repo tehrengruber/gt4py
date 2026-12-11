@@ -122,11 +122,11 @@ def test_extract_projector(expr, expected_expr):
         assert applied_projector == inlined_expr
 
 
-class IDim(gtx.CartesianIndex):
-    class Staggered(gtx.StaggeredIndex): ...
+class IDim(gtx.CartesianDimension):
+    class Staggered(gtx.StaggeredDimension): ...
 
 
-class JDim(gtx.CartesianIndex): ...
+class JDim(gtx.CartesianDimension): ...
 
 
 def test_check_consistent_dimension_definitions_rejects_a_shared_tag():

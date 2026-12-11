@@ -15,7 +15,7 @@ enforces. The exceptions are the annotation-only imports under `TYPE_CHECKING`
 and the lazy imports used by the `Dimension` operators (see `dimensions`).
 
 1. `ranges`: unbounded and bounded unit ranges (`Infinity`, `UnitRange`).
-2. `dimensions`: dimension classes (`Index`, `Dimension`) and their definitions, kinds
+2. `dimensions`: dimension classes (`Dimension`, `Dimension`) and their definitions, kinds
    and tags, ordering and promotion of dimensions, staggered dimensions, index ranges
    and indices.
 3. `domains`: `Domain` and `GridType`.
@@ -51,30 +51,29 @@ from gt4py.next.common.dimensions import (
     AnyIndexSequence as AnyIndexSequence,
     AnyIndexSpec as AnyIndexSpec,
     CanonicalAbsoluteIndexSequence as CanonicalAbsoluteIndexSequence,
+    CartesianDimension as CartesianDimension,
     CartesianDimensionDefinition as CartesianDimensionDefinition,
-    CartesianIndex as CartesianIndex,
-    CartesianIndexType as CartesianIndexType,
+    CartesianDimensionMeta as CartesianDimensionMeta,
     Dimension as Dimension,
     DimensionDefinition as DimensionDefinition,
     DimensionKind as DimensionKind,
+    DimensionMeta as DimensionMeta,
     Dims as Dims,
     DimsT as DimsT,
     DimT as DimT,
     DimT_co as DimT_co,
     DomainDimT as DomainDimT,
     FiniteIndexRange as FiniteIndexRange,
-    Index as Index,
     IndexPoint as IndexPoint,
     IndexRange as IndexRange,
     IndexSelection as IndexSelection,
     IndexSlice as IndexSlice,
-    IndexType as IndexType,
     IntIndex as IntIndex,
     PlainDefinitionPickler as PlainDefinitionPickler,
     RelativeIndexElement as RelativeIndexElement,
     RelativeIndexSequence as RelativeIndexSequence,
     ShapeTs as ShapeTs,
-    StaggeredIndex as StaggeredIndex,
+    StaggeredDimension as StaggeredDimension,
     Tag as Tag,
     as_any_index_sequence as as_any_index_sequence,
     cartesian_shift as cartesian_shift,

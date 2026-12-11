@@ -242,7 +242,7 @@ class RoundtripArtifact:
     def load(self) -> artifacts.ExecutableProgram:
         def decorated_fencil(
             *args: Any,
-            offset_provider: dict[str, common.Connectivity | common.Dimension],
+            offset_provider: dict[str, common.Connectivity | common.DimensionDefinition],
             out: Any = None,
             **kwargs: Any,
         ) -> None:

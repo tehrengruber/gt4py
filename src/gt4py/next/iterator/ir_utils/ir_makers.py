@@ -16,7 +16,7 @@ from gt4py.next.type_system import type_specifications as ts, type_translation
 
 
 ExprLike: TypeAlias = Union[
-    str, core_defs.Scalar, common.Dimension, common.DimensionDefinition, itir.Expr
+    str, core_defs.Scalar, common.DimensionDefinition, common.DimensionDefinition, itir.Expr
 ]
 
 
@@ -457,8 +457,8 @@ def domain(
     | common.Domain,
 ) -> itir.FunCall:
     """
-    >>> class IDim(common.CartesianIndex, kind=common.DimensionKind.HORIZONTAL): ...
-    >>> class JDim(common.CartesianIndex, kind=common.DimensionKind.HORIZONTAL): ...
+    >>> class IDim(common.CartesianDimension, kind=common.DimensionKind.HORIZONTAL): ...
+    >>> class JDim(common.CartesianDimension, kind=common.DimensionKind.HORIZONTAL): ...
     >>> str(domain(common.GridType.CARTESIAN, {IDim: (0, 10), JDim: (0, 20)}))
     'c⟨ IDimₕ: [0, 10[, JDimₕ: [0, 20[ ⟩'
     >>> str(domain(common.GridType.UNSTRUCTURED, {IDim: (0, 10), JDim: (0, 20)}))
@@ -597,7 +597,7 @@ def broadcast(expr: ExprLike, dims: Iterable[common.DimensionDefinition]) -> iti
 
     Examples
     --------
-    >>> class IDim(common.CartesianIndex): ...
+    >>> class IDim(common.CartesianDimension): ...
     >>> str(broadcast("a", (IDim,)))
     'broadcast(a, {IDimₕ})'
     """

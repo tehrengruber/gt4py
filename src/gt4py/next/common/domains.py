@@ -26,13 +26,13 @@ from gt4py.next.common import dimensions, ranges as ranges_
 class Domain(Sequence[dimensions.IndexRange[ranges_._Rng]], Generic[ranges_._Rng]):
     """Describes the `Domain` of a `Field` as a `Sequence` of `IndexRange` s."""
 
-    dims: tuple[dimensions.Dimension, ...]
+    dims: tuple[dimensions.DimensionDefinition, ...]
     ranges: tuple[ranges_._Rng, ...]
 
     def __init__(
         self,
         *args: dimensions.IndexRange[ranges_._Rng],
-        dims: Optional[Sequence[dimensions.Dimension]] = None,
+        dims: Optional[Sequence[dimensions.DimensionDefinition]] = None,
         ranges: Optional[Sequence[ranges_._Rng]] = None,
     ) -> None:
         if dims is not None or ranges is not None:
@@ -128,9 +128,9 @@ class Domain(Sequence[dimensions.IndexRange[ranges_._Rng]], Generic[ranges_._Rng
         Intersect `Domain`s, missing `Dimension`s are considered infinite.
 
         Examples:
-            >>> from gt4py.next.common import CartesianIndex, IndexRange, UnitRange
-            >>> class I(CartesianIndex): ...
-            >>> class J(CartesianIndex): ...
+            >>> from gt4py.next.common import CartesianDimension, IndexRange, UnitRange
+            >>> class I(CartesianDimension): ...
+            >>> class J(CartesianDimension): ...
 
             >>> print(
             ...     Domain(IndexRange(I, UnitRange(-1, 3))) & Domain(IndexRange(I, UnitRange(1, 6)))
@@ -189,9 +189,9 @@ class Domain(Sequence[dimensions.IndexRange[ranges_._Rng]], Generic[ranges_._Rng
         Create a new domain by slicing the domain ranges at the provided relative slices.
 
         Examples:
-            >>> from gt4py.next.common import CartesianIndex, IndexRange, UnitRange
-            >>> class I(CartesianIndex): ...
-            >>> class J(CartesianIndex): ...
+            >>> from gt4py.next.common import CartesianDimension, IndexRange, UnitRange
+            >>> class I(CartesianDimension): ...
+            >>> class J(CartesianDimension): ...
             >>> domain = Domain(IndexRange(I, UnitRange(0, 10)), IndexRange(J, UnitRange(5, 15)))
             >>> print(domain.slice_at[2:3, 2:5])
             Domain(I=(2:3), J=(7:10))
@@ -245,11 +245,11 @@ class Domain(Sequence[dimensions.IndexRange[ranges_._Rng]], Generic[ranges_._Rng
         else:
             raise ValueError(f"Dimension '{dim}' not found in Domain.")
 
-    def pop(self, index: int | dimensions.Dimension = -1) -> Domain:
+    def pop(self, index: int | dimensions.DimensionDefinition = -1) -> Domain:
         return self.replace(index)
 
     def insert(
-        self, index: int | dimensions.Dimension, *index_ranges: dimensions.IndexRange
+        self, index: int | dimensions.DimensionDefinition, *index_ranges: dimensions.IndexRange
     ) -> Domain:
         if isinstance(index, int) and index == len(self.dims):
             new_dims, new_ranges = zip(*index_ranges)
@@ -258,7 +258,7 @@ class Domain(Sequence[dimensions.IndexRange[ranges_._Rng]], Generic[ranges_._Rng
             return self.replace(index, *index_ranges)
 
     def replace(
-        self, index: int | dimensions.Dimension, *index_ranges: dimensions.IndexRange
+        self, index: int | dimensions.DimensionDefinition, *index_ranges: dimensions.IndexRange
     ) -> Domain:
         assert all(isinstance(nr, dimensions.IndexRange) for nr in index_ranges)
         if isinstance(index, dimensions.DimensionDefinition):
@@ -290,8 +290,8 @@ FiniteDomain: TypeAlias = Domain[ranges_.FiniteUnitRange]
 
 
 DomainLike: TypeAlias = (
-    Sequence[tuple[dimensions.Dimension, ranges_.RangeLike]]
-    | Mapping[dimensions.Dimension, ranges_.RangeLike]
+    Sequence[tuple[dimensions.DimensionDefinition, ranges_.RangeLike]]
+    | Mapping[dimensions.DimensionDefinition, ranges_.RangeLike]
 )  # `Domain` is `Sequence[IndexRange]` and therefore a subset
 
 
@@ -300,9 +300,9 @@ def domain(domain_like: DomainLike) -> Domain:
     Construct `Domain` from `DomainLike` object.
 
     Examples:
-        >>> from gt4py.next.common import CartesianIndex
-        >>> class I(CartesianIndex): ...
-        >>> class J(CartesianIndex): ...
+        >>> from gt4py.next.common import CartesianDimension
+        >>> class I(CartesianDimension): ...
+        >>> class J(CartesianDimension): ...
 
         >>> print(domain(((I, (2, 4)), (J, (3, 5)))))
         Domain(I=(2:4), J=(3:5))
@@ -334,8 +334,8 @@ def domain(domain_like: DomainLike) -> Domain:
 
 
 def _broadcast_ranges(
-    broadcast_dims: Sequence[dimensions.Dimension],
-    dims: Sequence[dimensions.Dimension],
+    broadcast_dims: Sequence[dimensions.DimensionDefinition],
+    dims: Sequence[dimensions.DimensionDefinition],
     ranges: Sequence[ranges_.UnitRange],
 ) -> tuple[ranges_.UnitRange, ...]:
     return tuple(
